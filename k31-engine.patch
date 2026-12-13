@@ -3149,10 +3149,10 @@ index 0000000..8e08697
 +}  // namespace f5t_desc
 diff --git a/ggml/src/ggml-cuda/f5t-gemv.cuh b/ggml/src/ggml-cuda/f5t-gemv.cuh
 new file mode 100644
-index 0000000..f6c1964
+index 0000000..83a9b82
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/f5t-gemv.cuh
-@@ -0,0 +1,1187 @@
+@@ -0,0 +1,1197 @@
 +// N1: batch-1 F5T product for L = 8 banks (decode). One block = 8 warps = one 64-row strip of one route; the block's
 +// 256 lanes walk all coded columns of the routed slot (global column order over the sections), each lane reading its
 +// column's path words straight into registers and decoding the trellis with compile-time shifts. All section tables
@@ -3511,12 +3511,22 @@ index 0000000..f6c1964
 +// latency is covered without holding the in-flight words in registers. Lane-private slots, so no block barrier: a
 +// thread's cp.async.wait_group makes its own copies visible to itself. Slot layout [stage][word][lane] (conflict free).
 +constexpr int pipe_words = 2 * 8 + 3;                 // per lane per stage, worst case (V 1, B 8: 2 packets x 8 + 3)
++// V100: cp.async is sm_80+ PTX (ptxas refuses it for sm_70 / sm_75, even in a kernel that never runs the pipeline).
++// Below sm_80 each copy is a plain synchronous load + store into the lane's own slot and commit / wait are no-ops: the
++// slots are lane-private and read back by the same thread, so program order already makes them visible. Same words,
++// same order of sums: the same bits as the asynchronous pipeline (which is opt-in anyway: GGML_F5T_STAGES).
++#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 800
++__device__ __forceinline__ void cp_async4(void * sm, const void * g) { *(unsigned *) sm = __ldg((const unsigned *) g); }
++__device__ __forceinline__ void cp_async_commit() {}
++template <int N> __device__ __forceinline__ void cp_async_wait() {}
++#else
 +__device__ __forceinline__ void cp_async4(void * sm, const void * g) {
 +    const unsigned a = (unsigned) __cvta_generic_to_shared(sm);
 +    asm volatile("cp.async.ca.shared.global [%0], [%1], 4;\n" :: "r"(a), "l"(g) : "memory");
 +}
 +__device__ __forceinline__ void cp_async_commit() { asm volatile("cp.async.commit_group;\n" ::: "memory"); }
 +template <int N> __device__ __forceinline__ void cp_async_wait() { asm volatile("cp.async.wait_group %0;\n" :: "n"(N) : "memory"); }
++#endif
 +
 +// seed of width W (MSB-first bit stream) at field i, from the two aligned little-endian words holding its bytes
 +// sh: the field's first bit counted from the most significant bit of the first word's lowest-addressed byte
@@ -7379,10 +7389,10 @@ index 0000000..a8d46dc
 +// sha256 of the half table bytes (little endian): 3f25cd5035f3e86345e56a32ae37356726ed05219b5cbb0d67ddab54dfcffbb9
 diff --git a/ggml/src/ggml-cuda/f5t.cu b/ggml/src/ggml-cuda/f5t.cu
 new file mode 100644
-index 0000000..071c312
+index 0000000..913788d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/f5t.cu
-@@ -0,0 +1,1321 @@
+@@ -0,0 +1,1342 @@
 +// P2/K2/N1: GGML_OP_MUL_MAT_ID (and, N1, dense MUL_MAT) for F5T weights on CUDA. Only compiled with -DGGML_F5T_CUDA=ON
 +// (the whole file is guarded, since CMake globs ggml-cuda/*.cu). First compiled and run on a real GPU in the N1 sprint
 +// (RTX PRO 6000 Blackwell, CUDA 12.8, sm_120).
@@ -7592,7 +7602,28 @@ index 0000000..071c312
 +// alone, by construction; no host sync and CUDA-graph capturable. GGML_F5T_SB=0: the N4 paths (host grouping).
 +static int i8_level() {   // N11: GGML_F5T_I8=1 (8-bit weight grid, fastest) or 2 (10-bit grid), f5t-i8.cuh
 +    static const int v = getenv("GGML_F5T_I8") ? std::max(0, std::min(2, atoi(getenv("GGML_F5T_I8")))) : 0;
++    // V100: the int8 kernels are mma.sync m16n8k32 + ldmatrix (sm_80+; below that f5t-i8.cuh traps). On a device without
++    // Ampere tensor cores compiled in, GGML_F5T_I8 is ignored (logged once) and the fp32 paths run, instead of a trap.
++    if (v != 0 && !ampere_mma_available(ggml_cuda_info().devices[ggml_cuda_get_device()].cc)) {
++        static bool warned = false;
++        if (!warned) {
++            warned = true;
++            GGML_LOG_WARN("ggml-f5t: GGML_F5T_I8 needs int8 tensor cores (sm_80 or newer, compiled in); ignored on this device\n");
++        }
++        return 0;
++    }
 +    return v;
++}
++// V100 (and every card before Hopper): the F5T kernels wait for their programmatic predecessor (griddepcontrol.wait)
++// only when compiled for sm_90 or newer, so a programmatic launch is allowed only when the code this device runs was
++// compiled for sm_90+. Below that every launch is a plain stream-ordered one; GGML_F5T_PDL=0 is no longer needed there.
++// (Also an H100 running a build without sm_90: it runs PTX JIT-compiled from an older arch, which has no wait in it.)
++// GGML_F5T_PDL=0 still turns PDL off everywhere.
++static bool f5t_pdl_on() {
++    static const bool env = !getenv("GGML_F5T_PDL") || atoi(getenv("GGML_F5T_PDL")) != 0;
++    if (!env) return false;
++    const int cc = ggml_cuda_info().devices[ggml_cuda_get_device()].cc;
++    return GGML_CUDA_CC_IS_NVIDIA(cc) && ggml_cuda_highest_compiled_arch(cc) >= GGML_CUDA_CC_HOPPER;
 +}
 +static bool i8_mode() { return i8_level() != 0; }
 +static void i8_set_device_mode() {   // the device-side grid selector (f5t_gemv::f5t_iq_mode), once per device
@@ -7701,7 +7732,7 @@ index 0000000..071c312
 +    const int * idd = dense || !fast ? idc.get() : (const int *) ids->data;
 +    ggml_cuda_pool_alloc<float> rot(ctx.pool(), (size_t) R * d);
 +    f5t_poison(rot.get(), (size_t) R * d, stream);
-+    static const bool pdl_on = !getenv("GGML_F5T_PDL") || atoi(getenv("GGML_F5T_PDL")) != 0;
++    const bool pdl_on = f5t_pdl_on();
 +    cudaLaunchAttribute attr[1];
 +    attr[0].id = cudaLaunchAttributeProgrammaticStreamSerialization;
 +    attr[0].val.programmaticStreamSerializationAllowed = 1;
@@ -8022,7 +8053,7 @@ index 0000000..071c312
 +            const size_t fsmem = rot_gather_smem(d, epl, q);
 +            const float norm = float(1.0 / std::sqrt(double(width)));
 +            const uint8_t * bank = bank_data;
-+            static const bool rpdl = !getenv("GGML_F5T_PDL") || atoi(getenv("GGML_F5T_PDL")) != 0;
++            const bool rpdl = f5t_pdl_on();
 +            const int E_ = E;
 +            auto rlaunch = [&](auto kern) {
 +                static std::unordered_map<const void *, size_t> rs;   // per kernel instance
@@ -8207,7 +8238,7 @@ index 0000000..071c312
 +                const long long W = (total + G - 1) / G;
 +                G = (total + W - 1) / W;
 +                ggml_cuda_pool_alloc<float> bpart(ctx.pool(), (size_t) G * f5t_gemv::bal_maxseg * f5t_gemv::strip * (i8 ? 2 : 1));
-+                static const bool pdl_on = !getenv("GGML_F5T_PDL") || atoi(getenv("GGML_F5T_PDL")) != 0;
++                const bool pdl_on = f5t_pdl_on();
 +                cudaLaunchConfig_t cfg = {};
 +                cfg.gridDim = dim3((unsigned) G, 1, 1); cfg.blockDim = dim3(f5t_gemv::threads); cfg.dynamicSmemBytes = smem;
 +                cfg.stream = stream;
@@ -8250,7 +8281,7 @@ index 0000000..071c312
 +                const long long W = (total + G - 1) / G;
 +                G = (total + W - 1) / W;
 +                ggml_cuda_pool_alloc<float> bpart(ctx.pool(), (size_t) G * f5t_gemv::bal_maxseg * f5t_gemv::strip * (i8 ? 2 : 1));
-+                static const bool pdl_on = !getenv("GGML_F5T_PDL") || atoi(getenv("GGML_F5T_PDL")) != 0;
++                const bool pdl_on = f5t_pdl_on();
 +                cudaLaunchConfig_t cfg = {};
 +                cfg.gridDim = dim3((unsigned) G); cfg.blockDim = dim3(f5t_gemv::wide_threads); cfg.dynamicSmemBytes = wsmem;
 +                cfg.stream = stream;
@@ -8319,7 +8350,7 @@ index 0000000..071c312
 +                    CUDA_CHECK(cudaFuncSetAttribute(kern, cudaFuncAttributeMaxDynamicSharedMemorySize, (int) smem)); cur = smem;
 +                }
 +                // N3: programmatic dependent launch after the fast rotate (GGML_F5T_PDL=0: plain launch)
-+                static const bool pdl_on = !getenv("GGML_F5T_PDL") || atoi(getenv("GGML_F5T_PDL")) != 0;
++                const bool pdl_on = f5t_pdl_on();
 +                cudaLaunchConfig_t cfg = {};
 +                cfg.gridDim = grid; cfg.blockDim = dim3(f5t_gemv::threads * spb); cfg.dynamicSmemBytes = smem; cfg.stream = stream;
 +                cudaLaunchAttribute attr[1];
@@ -8562,7 +8593,7 @@ index 0000000..071c312
 +    ggml_cuda_pool_alloc<float> rot(ctx.pool(), (size_t) RR * d);
 +    f5t_poison(rot.get(), (size_t) RR * d, stream);
 +    ggml_cuda_pool_alloc<int> err(ctx.pool(), 1);
-+    static const bool pdl_on = !getenv("GGML_F5T_PDL") || atoi(getenv("GGML_F5T_PDL")) != 0;
++    const bool pdl_on = f5t_pdl_on();
 +    cudaLaunchAttribute attr[1];
 +    attr[0].id = cudaLaunchAttributeProgrammaticStreamSerialization;
 +    attr[0].val.programmaticStreamSerializationAllowed = 1;
