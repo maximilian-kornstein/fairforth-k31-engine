@@ -1,0 +1,83 @@
+name: Package engine preview 1
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Package the pinned preview for this platform
+        type: choice
+        options:
+          - linux
+          - mac
+        required: true
+      run_id:
+        description: Successful mac job in the Preview checks workflow (Mac only)
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main' && github.repository == 'maximilian-kornstein/fairforth-k31-engine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: maximilian-kornstein/fairforth-k31-engine
+      TAG: engine-preview-1
+      REV: d703c8d54fd2fae371e8c20a39405a7dfa802577
+    steps:
+      - name: Check release revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$REV"
+          mkdir assets
+      - name: Verify Linux archive and build the container without model files
+        if: inputs.platform == 'linux'
+        run: |
+          set -euo pipefail
+          url="https://raw.githubusercontent.com/$GH_REPO/625906028044586317ddcd3da6eb206ac9ff5a97"
+          curl -fsSL --retry 3 "$url/Fairforth-sm86.tar.gz" -o Fairforth-sm86.tar.gz
+          echo '1760b34b0a7a253fd6230f8835b1f5d2a1689439eb1f147fef9dbeedb024c476  Fairforth-sm86.tar.gz' > Fairforth-sm86.tar.gz.sha256
+          sha256sum -c Fairforth-sm86.tar.gz.sha256
+          tar -xzf Fairforth-sm86.tar.gz
+          mv Fairforth-sm86.tar.gz* assets/
+          cd Fairforth-sm86
+          sha256sum -c SHA256SUMS
+          cp planner.html ../assets/Fairforth-planner.html
+          ./release/fetch-runtime.sh
+          docker build -t fairforth-k31:sm86-preview .
+          docker run --rm fairforth-k31:sm86-preview --help | grep 'Usage:'
+          docker save fairforth-k31:sm86-preview | gzip -1 > ../assets/Fairforth-Docker-sm86.tar.gz
+          cd ../assets
+          sha256sum Fairforth-Docker-sm86.tar.gz > Fairforth-Docker-sm86.tar.gz.sha256
+      - name: Verify Mac artifact from the pinned manual build
+        if: inputs.platform == 'mac'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          jq -e --arg rev "$REV" --arg repo "$GH_REPO" '.head_sha==$rev and .event=="workflow_dispatch" and .path==".github/workflows/preview.yml" and .head_repository.full_name==$repo' run.json
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" | jq -e 'any(.jobs[]; .name=="mac" and .conclusion=="success")'
+          gh run download "$RUN_ID" -n macos-arm64-compile-only -D mac
+          cd mac
+          grep -E '^[0-9a-f]{64}  macos-arm64-compile-only\.tar\.gz$' SHA256SUMS | sha256sum -c -
+          mv macos-arm64-compile-only.tar.gz ../assets/
+          cd ../assets
+          sha256sum macos-arm64-compile-only.tar.gz > macos-arm64-compile-only.tar.gz.sha256
+      - name: Attach new files to the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets --jq '.assets[]|.name' > existing
+          for file in assets/*; do
+            if ! grep -Fxq "$(basename "$file")" existing; then
+              gh release upload "$TAG" "$file"
+            fi
+          done
