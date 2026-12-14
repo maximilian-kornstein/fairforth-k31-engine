@@ -1,0 +1,69 @@
+name: Preview checks
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests
+      - run: ./tests/mac/check.sh
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Apple Silicon preview (no GPU inference)
+        run: COMPILE_ONLY=1 ./build-mac.sh
+      - name: Collect build for inspection
+        run: |
+          bin=$(echo .mac/*/build/bin)
+          mkdir -p mac-preview/tests/mac mac-preview/licenses
+          cp -R "$bin" mac-preview/bin
+          cp test-mac.sh TESTING.md field_test.py trial.py compare.py k31-engine.patch planner.html mac-preview/
+          cp tests/mac/{samples.sh,decode.metal,README.md} mac-preview/tests/mac/
+          cp LICENSE mac-preview/licenses/Fairforth-MIT
+          cp .mac/*/LICENSE mac-preview/licenses/llama.cpp-MIT
+          ./mac-preview/bin/llama-server --version
+          otool -L mac-preview/bin/fairforth-probe
+          tar -czf macos-arm64-compile-only.tar.gz mac-preview
+          shasum -a 256 macos-arm64-compile-only.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-compile-only
+          path: |
+            macos-arm64-compile-only.tar.gz
+            SHA256SUMS
+  cuda:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ['70', '86']
+    container: nvidia/cuda:12.8.1-devel-ubuntu22.04
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates build-essential cmake libssl-dev
+      - uses: actions/checkout@v4
+      - name: Build Linux CUDA preview
+        env:
+          CUDA_ARCHS: ${{ matrix.arch }}
+          JOBS: '2'
+        run: ./build.sh
+      - name: Package build for inspection
+        run: |
+          tar -czf linux-cuda-sm${{ matrix.arch }}.tar.gz -C llama.cpp/build/bin .
+          sha256sum linux-cuda-sm*.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-cuda-sm${{ matrix.arch }}-compile-only
+          path: |
+            linux-cuda-sm*.tar.gz
+            SHA256SUMS

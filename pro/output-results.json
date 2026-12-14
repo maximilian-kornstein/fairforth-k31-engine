@@ -1,0 +1,44 @@
+[
+  {
+    "layer": 1,
+    "expert": 0,
+    "split": "development",
+    "published": 0.5951060652732849,
+    "prototype": 0.4575273394584656
+  },
+  {
+    "layer": 1,
+    "expert": 21,
+    "split": "development",
+    "published": 0.5257627964019775,
+    "prototype": 0.43756407499313354
+  },
+  {
+    "layer": 21,
+    "expert": 0,
+    "split": "holdout",
+    "published": 0.5722102522850037,
+    "prototype": 0.49492147564888
+  },
+  {
+    "layer": 21,
+    "expert": 1,
+    "split": "holdout",
+    "published": 0.8884601593017578,
+    "prototype": 0.5025716423988342
+  },
+  {
+    "layer": 67,
+    "expert": 0,
+    "split": "holdout",
+    "published": 0.8386422395706177,
+    "prototype": 0.4995378851890564
+  },
+  {
+    "layer": 67,
+    "expert": 11,
+    "split": "holdout",
+    "published": 0.5860321521759033,
+    "prototype": 0.4978131353855133
+  }
+]

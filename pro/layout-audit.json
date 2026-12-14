@@ -1,0 +1,21 @@
+{
+  "experts_by_width": {
+    "2560": 71863,
+    "3072": 10569
+  },
+  "records": {
+    "gate": 82432,
+    "up": 82432,
+    "down": 82432
+  },
+  "published_larger_records": {
+    "gate": 2480,
+    "up": 2480,
+    "down": 10569
+  },
+  "extra_bytes_to_keep_larger": {
+    "gate": 1253008064,
+    "up": 1253008064,
+    "down": 3770004800
+  }
+}

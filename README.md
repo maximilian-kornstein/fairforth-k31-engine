@@ -1,63 +1,95 @@
 # Fairforth K3.1 engine
 
-The engine for [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), my 446 GB build of Moonshot AI's Kimi K3.1 Pro.
+Run [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), a 446 GB compression of Moonshot AI’s Kimi K3.1 Pro. This patch adds a decoder for the custom TVM10 expert records that stock llama.cpp, Ollama and LM Studio cannot load.
 
-The file stores its experts in a custom format, so stock llama.cpp, Ollama and LM Studio can't load it. This repo is a patch on top of llama.cpp that can.
+[Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://raw.githubusercontent.com/maximilian-kornstein/fairforth-k31-engine/engine-preview-1/planner.html) · [Benchmarks and feedback](TESTING.md) · [710 GB research](pro/README.md)
 
-## What's here
+**The weights are unchanged.** This preview adds an Apple Silicon test, prebuilt Linux tools, a Docker build and direct loading of the published shards. Save the planner as an HTML file and open it locally to estimate disk, memory and transfer time.
 
-- `k31-engine.patch`: all changes, against llama.cpp commit `7fce5439fe451cd48340b112ec37d2befe02c776`
-- `build.sh`: fetches that commit, applies the patch, builds `llama-server` and `llama-gguf-split` with CUDA
-- `LICENSE`: MIT, same as llama.cpp
+## Try Apple Silicon with 14.7 MB of model data
 
-## What you need
+Use a native arm64 terminal with Xcode Command Line Tools. The standalone check fetches six records from the published checkpoint, verifies their hashes and compares the Metal decoder with a CPU reference. You can run it without the full model or a 512 GB Mac.
 
-- Linux with an NVIDIA GPU. Tested on A40 (48 GB); the run used about 28 GB of VRAM. V100 (32 GB) builds too: see [V100](#v100).
-- CUDA 12.4 or newer with a driver for it (550 or newer for CUDA 12.4, 570 or newer for 12.8), CMake, git. Compute capability 12.0 cards (the build default, e.g. RTX PRO 6000 Blackwell) need CUDA 12.8 or newer. For a V100: CUDA 12.4 to 12.9 (CUDA 13 cannot build for it) and a driver branch that still supports Volta (550 to 580).
-- A lot of system RAM. The file lives in RAM, not VRAM: the engine keeps the always-on part on the card and streams in only the experts each token needs. I tested on a 2 TB box. It should fit in 512 GB, but I have not run that.
-- The model file from Hugging Face (11 parts, 446 GB).
-
-## Build
-
+```bash
+git clone --depth 1 --branch engine-preview-1 https://github.com/maximilian-kornstein/fairforth-k31-engine.git
+cd fairforth-k31-engine
+./tests/mac/check.sh
 ```
-./build.sh                       # compute capability 12.0 cards (CUDA 12.8 or newer)
-CUDA_ARCHS="86;120" ./build.sh   # add your card's architecture (86 = A40)
-CUDA_ARCHS="86" ./build.sh       # CUDA 12.4 - 12.7: list only your own card (no 120)
-CUDA_ARCHS="70" ./build.sh       # V100, with CUDA 12.4 to 12.9
+
+If it passes and you have CMake, run `./build-mac.sh` for nine additional matrix comparisons in the engine. [Report the result](https://github.com/maximilian-kornstein/fairforth-k31-engine/issues/new) with your chip, unified memory, macOS version, command and first error or comparison results. [Mac test guide](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/engine-preview-1/tests/mac/README.md)
+
+**Metal is experimental.** We have verified the host arithmetic on Linux. Apple hardware validation, full-model generation and speed measurements are still open. Please start with the sample before considering the 446 GB download.
+
+## Linux quickstart for an A40
+
+[Download the prebuilt Linux x86-64 package](https://raw.githubusercontent.com/maximilian-kornstein/fairforth-k31-engine/625906028044586317ddcd3da6eb206ac9ff5a97/Fairforth-sm86.tar.gz) and its [SHA-256 checksum](https://raw.githubusercontent.com/maximilian-kornstein/fairforth-k31-engine/625906028044586317ddcd3da6eb206ac9ff5a97/Fairforth-sm86.tar.gz.sha256). Use an sm_86 GPU, a CUDA 12.8 compatible driver, the Hugging Face CLI and ample host RAM. The original joined-file run used an A40, about 28 GB of VRAM and a 2 TB host. **512 GB is an unverified target.** See [requirements and Docker instructions](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/engine-preview-1/release/QUICKSTART.md).
+
+From the folder containing both downloads, run the following. The first line installs CUDA user libraries from NVIDIA into the extracted folder. Skip the final `./release/fetch-runtime.sh` step if CUDA 12.8 and cuBLAS are already installed.
+
+```bash
+sha256sum -c Fairforth-sm86.tar.gz.sha256 && tar -xzf Fairforth-sm86.tar.gz && cd Fairforth-sm86 && sha256sum -c SHA256SUMS && ./release/fetch-runtime.sh
+hf download maxkornstein/Fairforth-K3.1 --revision d76b8a7015b32d186adf1753cc6931cf36ab4db1 --include 'Kimi-K3.1-Pro-B450-mmA-TVM10-*-of-00011.gguf' --local-dir weights
+./run.sh --verify weights && ./run.sh weights -c 4096 -b 128 -ub 128
 ```
+
+The server listens at `http://127.0.0.1:8080`. **Direct loading is experimental.** It opens shard 1 with the other ten alongside it, avoiding a second 446 GB copy. We checked all 11 headers and 276 bank indexes. Full generation from these parts still needs testing. If you already have the merged file, use `./run.sh k31.gguf`. [Merged fallback](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/engine-preview-1/README.md#merged-fallback)
 
 ## Run
 
-Join the 11 parts into one file, then start the server:
+Use `./run.sh --check weights` for a quick size check. The full `--verify` pass hashes all 446 GB. The example above uses one slot, 4,096 context and small batches. Without overrides the launcher uses a 16,384-token context, batches and microbatches of 2,048, Jinja and `GGML_CUDA_F32_EXACT=1`.
 
+To measure speed and check generation with one command, stop any running server and use `python3 trial.py reports/first weights --model fairforth-446`. The runner starts and stops its own server. See [TESTING.md](TESTING.md) for tools, GSM8K and retrieval tests.
+
+### Merged fallback
+
+If you already have the original merged file, use `./run.sh --verify k31.gguf && ./run.sh k31.gguf`. If direct loading fails and you have another 446.11 GB of space, keep the first error and try the original route. In the binary kit use `bin=./bin` instead of the source build directory.
+
+```bash
+bin=./llama.cpp/build/bin
+LD_LIBRARY_PATH="$bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$bin/llama-gguf-split" --merge weights/Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf k31.gguf
+./run.sh --verify k31.gguf && ./run.sh k31.gguf
 ```
-./llama.cpp/build/bin/llama-gguf-split --merge \
-  Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf k31.gguf
 
-GGML_CUDA_F32_EXACT=1 ./llama.cpp/build/bin/llama-server \
-  -m k31.gguf -ngl 99 -fit off -np 1 -c 16384 -b 2048 -ub 2048
+See [TESTING.md](TESTING.md) for a comparison that checks 48 token IDs and their top-five log probabilities.
+
+## Build
+
+Use Git, CMake and a C++ toolchain. Linux builds also require CUDA 12.4 or newer and a compatible driver. The scripts fetch llama.cpp at `7fce5439fe451cd48340b112ec37d2befe02c776` and apply `k31-engine.patch`. Both build the server, bench and split tools. Set `JOBS` to change the default four workers.
+
+```bash
+CUDA_ARCHS=86 ./build.sh          # A40
+CUDA_ARCHS=70 ./build.sh          # V100, CUDA 12.4–12.9
+./build.sh                        # sm_120, CUDA 12.8+
+./build-mac.sh                    # Apple Silicon, experimental
 ```
 
-`GGML_F5T_PDL=0` is no longer needed on cards below compute capability 9.0 (A40, V100): the engine turns programmatic dependent launch off by itself wherever the build has no sm_90 code.
+### V100
 
-My test ran from one joined file, not from the parts. Joining needs another 446 GB of disk.
+Use a 32 GB V100 and a driver with Volta support. CUDA 13 dropped this architecture. The engine selects compatible attention and matrix kernels and ignores `GGML_F5T_I8`. Fewer cached experts and PCIe 3.0 can increase transfer time. Try smaller `-ub` or `-c` values if startup runs out of memory. A 16 GB V100 is unlikely to fit. Only compilation has been checked for V100.
 
-## V100
+## Apple Silicon full-model experiment
 
-The V100 (compute capability 7.0) has no cp.async, no Ampere tensor-core shapes and no programmatic dependent launch. The engine now builds for it and picks the paths it can run on its own:
+For developers who already have the joined file or all 11 verified parts, start with a single slot, short context and small batches. Run this only after all nine Metal comparisons pass. Use the binary directory printed by the build. Metal must have roughly 419.5 GiB of free working set for the loader check alone. Installed RAM and available Metal memory differ. Leave system memory settings unchanged and stop on memory pressure or sustained swap growth.
 
-- Build with `CUDA_ARCHS="70" ./build.sh` (or add 70 to your list, e.g. `"70;86"`) using CUDA 12.4 to 12.9. CUDA 13 dropped this card; `build.sh` stops with a message if `nvcc` is CUDA 13. Point `CUDACXX` at a CUDA 12 `nvcc` if both are installed.
-- Run with the command above, no extra variables. On a V100 the TVM10 expert kernels, the rotate kernel and the fp32 MLA attention (`GGML_CUDA_F32_EXACT=1`) run as on the A40. The Ampere-only kernels step aside: the f16 tensor-core MLA attention and the few-row int8 matmul fall back to the stock llama.cpp kernels, and `GGML_F5T_I8` is ignored with a warning.
-- Use a 32 GB card. The expert pool sizes itself to the free VRAM (85% of the free memory minus 2 GiB), so less VRAM means a smaller pool and more expert copies from RAM, not a crash. If start-up runs out of memory, lower `-ub` (smaller compute buffers) or `-c`; `LLAMA_F5VB_POOL_MB` sets the pool size by hand. A 16 GB V100 is not expected to fit.
-- Speed: experts that miss the pool cross PCIe 3.0 on a V100, about half the bandwidth of an A40's PCIe 4.0, so free VRAM for the pool matters more here than on newer cards.
+```bash
+key=$(shasum -a 256 k31-engine.patch | cut -c1-12)
+".mac/$key/build/bin/llama-server" -m k31.gguf -ngl 99 -fit off -np 1 -c 4096 -b 128 -ub 128 --jinja
+```
 
-## Limits
+For the experimental direct path, replace `k31.gguf` with the path to `Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf` and keep every other part beside it. The original CUDA build streams selected experts to VRAM. This Metal preview keeps the expert banks resident and uses the generic rotation and product kernels for both prompt processing and generation. This first implementation prioritizes checking numerical output. There is no measured Mac speed yet.
 
-- Tested only on NVIDIA A40 cards, on Linux, up to 16,384 tokens of context. The build is compile-checked with CUDA 12.4 (sm_70, sm_90) and CUDA 12.8 (sm_70); the V100 and CUDA 12.4 builds have not been run on a GPU yet.
-- Speed is not measured yet. Tool calls are not tested.
-- Not run on a Mac. The patch carries Metal code, but this file has never been run through it.
-- The patch reproduces the source tree my test ran on, apart from some comment lines. I have not yet rebuilt from this repo on a fresh machine. If the build breaks for you, open an issue and I'll fix it.
+## Evidence and limits
 
-## Licence
+| Check | Result |
+|---|---|
+| Original merged model | A40 inference at 16,384 context on a 2 TB host |
+| Published parts | CPU loader read the indexes and masks up to a deliberately limited host allocation |
+| Split versus merged | A small control model matched all 48 generated IDs and ranked top-five log probabilities on CPU. Fairforth parity is still open |
+| Linux preview | CUDA 12.8 sm_86 binaries built. The CPU smoke test used a driver stub. The package excludes it. GPU generation remains unverified |
+| 710 GB experiment | The [CPU pilot](pro/README.md) reduced reconstruction error on 10 of 12 held-out matrices. No complete checkpoint or task score exists |
 
-The patch is MIT, like llama.cpp. The model itself is under the Kimi K3.1-Pro License; see the model page.
+The CUDA path keeps routed experts in host RAM and streams selected records to VRAM. Please include host memory and PCIe details with results. We still need measurements for 512 GB fit, multi-GPU use, longer contexts, end-to-end speed and live tool calls.
+
+## License
+
+The engine patch uses the MIT license, as does llama.cpp. The [model license](https://huggingface.co/maxkornstein/Fairforth-K3.1/blob/main/LICENSE) applies to the weights and samples.

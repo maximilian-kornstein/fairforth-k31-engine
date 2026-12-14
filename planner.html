@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Fairforth K3.1 · Hardware planner</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f4ec;color:#163630;font:16px/1.5 system-ui,sans-serif;margin:0}
+main{max-width:1040px;margin:auto;padding:30px 5vw}header,footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #a8bcb1}
+small,header,b,label,button{font-weight:650}header,small{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+h1{font-size:clamp(32px,5vw,60px);line-height:1.08;letter-spacing:-.05em;margin:32px 0 10px}p{margin:6px 0 18px}section{display:grid;grid-template-columns:1fr 1.55fr;gap:20px;margin:28px 0}
+aside,article{padding:clamp(16px,3vw,30px);border-radius:16px}aside{background:#fff}article{background:#103f38;color:#fff}label{display:block;font-size:14px;margin-bottom:16px}
+input,select,textarea{display:block;font:inherit;padding:10px 12px;width:100%;margin-top:5px;border:1px solid #92a99f;border-radius:7px;color:inherit;background:#f8faf7}
+output{display:block;font-weight:650;font-size:clamp(26px,3.5vw,38px);letter-spacing:-.03em;color:#d2f397}
+article p{font-size:14px;color:#dcebe1}article div{border-top:1px solid #52766c;padding-top:15px}progress{width:100%;height:16px;accent-color:#b6db7a}
+h2{margin:0 0 8px;letter-spacing:-.03em}button{background:#154c42;color:white;border:0;padding:12px 18px;border-radius:7px;cursor:pointer}
+textarea{font:14px/1.5 ui-monospace,monospace;margin-bottom:12px}summary{cursor:pointer;font-weight:bold}footer{font-size:13px;color:#44665a}
+@media(max-width:690px){section{grid-template-columns:1fr}main{padding-top:10px}}
+</style>
+<main>
+<header><span>Fairforth / K3.1</span><span>Hardware planner</span></header>
+<h1>Plan your test run</h1>
+<p>Explore a hardware budget before downloading the weights. All calculations run offline. These estimates do not establish model compatibility or speed.</p>
+<section>
+<aside>
+<label>Weight layout<select id="layout"><option value="446">446 GB · published</option><option value="710">710 GB · design only</option></select></label>
+<label>Platform<select id="platform"><option value="mac">Apple Silicon · experimental</option><option value="cuda">Linux · NVIDIA</option></select></label>
+<label>Installed memory (GiB)<input id="ram" type="number" min="1" value="512"></label>
+<label>Download bandwidth (Mbps)<input id="network" type="number" min="1" value="500"></label>
+<div id="mac"><label>Available Metal working set (GiB)<input id="working" type="number" min="0" placeholder="Optional, if known"></label>Start with the 14.7 MB sample. Full Mac inference is unverified.</div>
+<div id="cuda" hidden><label>Effective PCIe bandwidth (GB/s)<input id="link" type="number" min="0.1" step="any" value="24"></label>
+<label>Routed bytes missing from VRAM (%)<input id="miss" type="number" min="0" max="100" value="100"></label>Use a measured miss rate if you have one.</div>
+</aside>
+<article aria-live="polite">
+<small>After subtracting weight size</small><output id="remaining"></output>
+<progress id="fill" value="415.47" max="512"></progress>
+<p id="memnote"></p>
+<div><small>Ideal download time</small><output id="time"></output><p id="disk"></p></div>
+<div><small id="kind"></small><output id="value"></output><p id="detail"></p></div>
+</article>
+</section>
+<details><summary>How the estimates work</summary>
+<p>446,102,562,112 joined bytes equal 415.47 GiB. The Metal loader allows another 4 GiB. Its check uses actual device allocations and available working set. OS memory, swap, KV cache, temporary copies and compute buffers can change peak requirements. CUDA can place some data separately in VRAM.</p>
+<p>Download time uses the size of the 11 shards at the specified sustained decimal bit rate. For CUDA, 395.54 GB of expert banks times 16/896 gives 7.06 GB per generated token assuming uniform routing. Multiply by the miss fraction and divide by effective bandwidth. The 710 GB design assumes 659.42 GB of banks, or 11.78 GB per token under the same routing assumption. This excludes compute, attention, other transfers and overlap. Mac unified memory does not use this PCIe calculation.</p></details>
+<hr style="margin:24px 0;border:0;border-top:1px solid #a8bcb1">
+<h2>Report what happened</h2>
+<p>Copy this template and replace the blanks with measured results, including failures. Nothing is sent automatically.</p>
+<textarea readonly id="report" rows="7" aria-label="Feedback template"></textarea>
+<button id="copy">Select report template</button>
+<footer>Fairforth K3.1 · Engine preview<small>Local only</small></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const val=id=>el(id).valueAsNumber;
+function update(){
+ const mac=el("platform").value==="mac", ram=val("ram"), net=val("network"), free=val("working");
+ el("cuda").hidden=mac;el("mac").hidden=!mac;
+ const draft=el("layout").value==="710", bytes=draft?709975490112:446102563712;
+ const size=bytes/2**30, delta=ram-size;
+ el("disk").textContent=draft?"Projected transfer only. No 710 GB checkpoint is available.":"446.11 GB for direct loading. Merging requires 892.21 GB total. Allow additional working space.";
+ el("remaining").textContent=ram>0?Math.abs(delta).toFixed(2)+" GiB "+(delta<0?"short":"left"):"Enter memory";
+ el("fill").max=ram>0?ram:size;el("fill").value=size;
+ el("memnote").textContent=size.toFixed(2)+" GiB in weights alone. This comparison excludes runtime and OS memory.";
+ const minutes=Math.round(bytes*8/1e6/net/60);
+ el("time").textContent=net>0?(minutes<1?"Less than 1 min":Math.floor(minutes/60)+" h "+minutes%60+" min"):"Enter bandwidth";
+ if(mac){
+  el("kind").textContent="Approximate Metal loader check";
+  el("value").textContent=(size+4).toFixed(1)+" GiB free";
+  el("detail").textContent=!(free>=0)?"Check the available working set separately from installed memory.":free<size+4?"Below the estimated loader check. Try the small test only.":"At or above the estimated check. Actual peak and generation remain unverified.";
+ }else{
+  const link=val("link"), miss=val("miss");
+  el("kind").textContent="PCIe transfer time per token";
+  el("value").textContent=link>0&&miss>=0&&miss<=100?((draft?659.416450304:395.543523904)*16/896*miss*10/link).toFixed(1)+" ms":"Check link and miss rate";
+  el("detail").textContent="Uniform routing scenario. Generation also requires model computation and attention.";
+ }
+ el("report").value=["Fairforth K3.1 / "+(draft?"710 GB design / ":"446 GB / ")+(mac?"Apple Silicon":"Linux CUDA"),"Chip, RAM, GPU, OS and driver: ___","Weight revision, engine commit, flags: ___","Command and result or first error: ___",mac?"Working set and nine Metal comparisons: ___":"PCIe link, startup time, peak RAM and VRAM: ___","Measured prompt and generation rates, context: ___","Tool calls /5, follow-ups /5, control: ___"].join("\n");
+}
+document.addEventListener("input",update);el("copy").onclick=()=>{el("report").focus();el("report").select()};update();
+</script>
+</html>

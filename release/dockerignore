@@ -1,0 +1,9 @@
+**
+!bin/
+!bin/**
+!licenses/
+!licenses/**
+!run.sh
+!release/
+!release/parts.txt
+!Dockerfile

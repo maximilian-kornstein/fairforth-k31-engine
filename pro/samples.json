@@ -1,0 +1,308 @@
+[
+  {
+    "layer": 1,
+    "expert": 0,
+    "projection": "gate",
+    "original": [
+      "model-00002-of-000096.safetensors",
+      1268562960,
+      5849088,
+      "5605e61a35c8e7fbb102370f8427bf59c66d0aa393ae5a95f556bcc50d603205"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf",
+      1528890304,
+      1849472,
+      "86cc5ffca0d494128bfb18a0587189a2fd0e39484b516812d65174eef9da9f6c"
+    ]
+  },
+  {
+    "layer": 1,
+    "expert": 0,
+    "projection": "up",
+    "original": [
+      "model-00002-of-000096.safetensors",
+      1280261136,
+      5849088,
+      "aa9dfbe601486e580fb885b92fb70904f4b2b9b12ec2cc46d631aa7ebed19414"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf",
+      2796599680,
+      1849472,
+      "50c314a8450d80caccc9cf5171c8ccceaeefe826223ac5e213112c69346b8847"
+    ]
+  },
+  {
+    "layer": 1,
+    "expert": 0,
+    "projection": "down",
+    "original": [
+      "model-00002-of-000096.safetensors",
+      1274412048,
+      5849088,
+      "4c8cb2768160f78b33a37f28dc0c12ca8a399ed8075e51369f55d144007284ff"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf",
+      4064309056,
+      2582528,
+      "7130de5fbb66f5dbd319f95dc7414b4ff8b73a99cb1329a6e36151a2d3e7b6e8"
+    ]
+  },
+  {
+    "layer": 1,
+    "expert": 21,
+    "projection": "gate",
+    "original": [
+      "model-00002-of-000096.safetensors",
+      3444423696,
+      5849088,
+      "424257e9a265b96da8055cdc7d28e8b0058d52e3212f5c123a2bb9434d976226"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf",
+      1558200512,
+      2155648,
+      "2b42f36c8c9a6ebf1b0d7784a0ee22dfe51c5e924470f4f83b3ae0a78011dd9d"
+    ]
+  },
+  {
+    "layer": 1,
+    "expert": 21,
+    "projection": "up",
+    "original": [
+      "model-00002-of-000096.safetensors",
+      3456121872,
+      5849088,
+      "a8bc639ef4b4db487882029d63c6599de436422727525a0c429ad9a7d474e585"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf",
+      2825909888,
+      2155648,
+      "f97a8cc97fc360feacb26190d19d07f34b2d04551fd84ad37e6a25fde6e424a8"
+    ]
+  },
+  {
+    "layer": 1,
+    "expert": 21,
+    "projection": "down",
+    "original": [
+      "model-00002-of-000096.safetensors",
+      3450272784,
+      5849088,
+      "ee7416b86a2c01199df0d73d9db08f16a991382b70a4c4ee3d06aa4c36851edf"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf",
+      4105102080,
+      3013120,
+      "5e86d263d7cbbd5ed957794e1bd3b2fa0914f0e530b61444ccfd772afba21649"
+    ]
+  },
+  {
+    "layer": 21,
+    "expert": 1,
+    "projection": "gate",
+    "original": [
+      "model-00022-of-000096.safetensors",
+      1286115632,
+      5849088,
+      "fbeb31d7289310bf6bb7a64a3ef46195055052e0503f332a1b30135b077c5455"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00003-of-00011.gguf",
+      8443540672,
+      1093184,
+      "001a80f581abe9323a249e6b748203ac4b41779c0af893e49ee1a609abeaec06"
+    ]
+  },
+  {
+    "layer": 21,
+    "expert": 1,
+    "projection": "up",
+    "original": [
+      "model-00022-of-000096.safetensors",
+      1297813808,
+      5849088,
+      "975740f877424cbd61cd4353b2c37d2e81a8585a81a3434ba57d7a99f1d0c8de"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00003-of-00011.gguf",
+      9712942720,
+      1093184,
+      "bbe2e98774b870c81c5eddb82b05535bba6920c758edf2388db84a91b7a12700"
+    ]
+  },
+  {
+    "layer": 21,
+    "expert": 1,
+    "projection": "down",
+    "original": [
+      "model-00022-of-000096.safetensors",
+      1291964720,
+      5849088,
+      "f19a02b160d09bb3e9453067a492b6e8f64bce9f766784edfbe131210fd53a91"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00003-of-00011.gguf",
+      10983264064,
+      1515840,
+      "82f6e699181c7e04100ce422387aa51c2603cab7c87568f6d3943a2d3b323024"
+    ]
+  },
+  {
+    "layer": 21,
+    "expert": 0,
+    "projection": "gate",
+    "original": [
+      "model-00022-of-000096.safetensors",
+      1268568368,
+      5849088,
+      "cf21f41df746eb7a78c4904402b576c526cae719b60491e3eeedd68f27816b1d"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00003-of-00011.gguf",
+      8441233600,
+      2307072,
+      "4a27a29a8bd8c2c94cff52c9d5c0829dafd77f7af51d9570dc2dfeebef8bf824"
+    ]
+  },
+  {
+    "layer": 21,
+    "expert": 0,
+    "projection": "up",
+    "original": [
+      "model-00022-of-000096.safetensors",
+      1280266544,
+      5849088,
+      "b2546d8b6ca84049afef2b6519eda5a9847d0e42a95d61cc1526e260800046da"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00003-of-00011.gguf",
+      9710635648,
+      2307072,
+      "505ef5746a94eab81d72004af7a523af54413aa6d10b69a8f4ca00d4515ea166"
+    ]
+  },
+  {
+    "layer": 21,
+    "expert": 0,
+    "projection": "down",
+    "original": [
+      "model-00022-of-000096.safetensors",
+      1274417456,
+      5849088,
+      "77273ee170efacf4b648e5650d71e156cb56280e7938b59eec1f314cfdfb127e"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00003-of-00011.gguf",
+      10980037696,
+      3226368,
+      "da1ee11e98f51f53a2a1fd09aade2315f56d20b27d602b628551d3d5e737f53c"
+    ]
+  },
+  {
+    "layer": 67,
+    "expert": 0,
+    "projection": "gate",
+    "original": [
+      "model-00068-of-000096.safetensors",
+      860036512,
+      5849088,
+      "11c6aa0ee27e57abce3218bcf0129aed9d67f59975fd5bc5b69490635ecb9faa"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00008-of-00011.gguf",
+      11869750400,
+      1244416,
+      "ba15f2278d046d6bbba8aba2ccbcf1adfe626d57a6760b36422a77c7915e51e4"
+    ]
+  },
+  {
+    "layer": 67,
+    "expert": 0,
+    "projection": "up",
+    "original": [
+      "model-00068-of-000096.safetensors",
+      871734688,
+      5849088,
+      "34d5b66d782261b22373c0f32c90e238de893c89397df6138ee083a76c268449"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00008-of-00011.gguf",
+      13139860608,
+      1244416,
+      "b806d46186ce96281eb567e37aacffe6a7a49a97b1fc3dcf6aba3e7dc8649761"
+    ]
+  },
+  {
+    "layer": 67,
+    "expert": 0,
+    "projection": "down",
+    "original": [
+      "model-00068-of-000096.safetensors",
+      865885600,
+      5849088,
+      "cd3f7340d85f39e7c742a36609e4c3b90267fe9534c17a968c65c9e445ab3b6f"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00008-of-00011.gguf",
+      14409970816,
+      1728832,
+      "96a0a647bd300e9bcef00878284ba282d23d77cf71a03176ec7fdcac419cd056"
+    ]
+  },
+  {
+    "layer": 67,
+    "expert": 11,
+    "projection": "gate",
+    "original": [
+      "model-00068-of-000096.safetensors",
+      1088150944,
+      5849088,
+      "df1d279654699fbad035cefe841627f85449be94c64cdd4c173d882c71f800c3"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00008-of-00011.gguf",
+      11882532352,
+      2307200,
+      "b265e4bd675a87aba96b17f31b48dc0bf5e32a2691d1e0c18163da23ef0499f3"
+    ]
+  },
+  {
+    "layer": 67,
+    "expert": 11,
+    "projection": "up",
+    "original": [
+      "model-00068-of-000096.safetensors",
+      1099849120,
+      5849088,
+      "4a59c77fb313fdbed6666de886ef72c23d908ae1f84c78a813255ac4c419add3"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00008-of-00011.gguf",
+      13152642560,
+      2307200,
+      "232a3dcde856008867f56150b90f272f01bd85000e77e720caae9a94a5194cf5"
+    ]
+  },
+  {
+    "layer": 67,
+    "expert": 11,
+    "projection": "down",
+    "original": [
+      "model-00068-of-000096.safetensors",
+      1094000032,
+      5849088,
+      "1e14ce0657ad2b8a98ebbd38b7d046e4c647330eb082ccdb5476a339b9d3d6fb"
+    ],
+    "published": [
+      "Kimi-K3.1-Pro-B450-mmA-TVM10-00008-of-00011.gguf",
+      14427712320,
+      3226240,
+      "f87e55ea7f42d859c6d9b7722b2e51defbc76fd34e5383ea732a02747187e5ab"
+    ]
+  }
+]

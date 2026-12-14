@@ -781,10 +781,10 @@ index 03bdb03..58e6664 100644
  option(GGML_CUDA_FORCE_MMQ                  "ggml: use mmq kernels instead of cuBLAS"         OFF)
 diff --git a/ggml/include/ggml-f5vb.h b/ggml/include/ggml-f5vb.h
 new file mode 100644
-index 0000000..52c612a
+index 0000000..f0a8905
 --- /dev/null
 +++ b/ggml/include/ggml-f5vb.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,71 @@
 +// ggml-f5vb.h: backend-side expert pool for F5VB banks (H-g slice 2). Target: NVIDIA.
 +//
 +// A backend that can serve F5T experts from a record pool exports "ggml_backend_f5vb_pool_init" through
@@ -796,6 +796,10 @@ index 0000000..52c612a
 +// The MUL_MAT_ID of an F5T tensor whose data pointer is a registered bank key reads expert e through the pool's
 +// pointer table (indirect slots) instead of data + e * nb[2]. The key tensor's own bytes are never read.
 +#pragma once
++
++// For a verified resident F5VB leaf only, op_params[1] gives the offset
++// in 64-byte units of the frozen half tables following its on-disk bytes.
++#define GGML_F5VB_TVM10_LEAF 0x54564d33
 +
 +#include "ggml-backend.h"
 +
@@ -13614,10 +13618,10 @@ index 2e08545..d786284 100644
      const bool has_simdgroup_reduction = dev->props.has_simdgroup_reduction;
      const bool has_bfloat              = dev->props.has_bfloat;
 diff --git a/ggml/src/ggml-metal/ggml-metal-impl.h b/ggml/src/ggml-metal/ggml-metal-impl.h
-index aad014d..8720443 100644
+index aad014d..e70e86b 100644
 --- a/ggml/src/ggml-metal/ggml-metal-impl.h
 +++ b/ggml/src/ggml-metal/ggml-metal-impl.h
-@@ -188,6 +188,29 @@
+@@ -188,6 +188,30 @@
  #define OP_SSM_SCAN_SSD_HD  64 // Metal-specific; Head Dim the MMA kernel is specialized for (Mamba-2); use_mma gates on d_inner == this
  #define OP_SSM_SCAN_SSD_NSG 4  // Metal-specific; Number of SimdGroups per threadgroup; NSG*32 == threads dispatched per threadgroup
  
@@ -13642,12 +13646,13 @@ index aad014d..8720443 100644
 +    uint32_t mm_rows;    // prefill: rows in this chunk
 +    uint32_t mm_tiles;   // prefill: tile capacity of the MUL_MAT_ID map
 +    uint32_t mm_nr1;     // prefill: rows (tokens) per tile, 32 or 64
++    uint64_t tvm_offset; // validated resident bank only, byte offset of frozen tables
 +} ggml_metal_kargs_f5t;
 +
  // kernel argument structs
  //
  // - element counters (e.g. ne00) typically use int32_t to reduce register usage
-@@ -1271,6 +1294,7 @@ typedef struct {
+@@ -1271,6 +1295,7 @@ typedef struct {
      uint64_t nb02;
      uint64_t nb03;
      int32_t  top_k;  // k
@@ -13656,10 +13661,18 @@ index aad014d..8720443 100644
  
  // widths at or above this use the threadgroup FWHT kernel, one row per threadgroup
 diff --git a/ggml/src/ggml-metal/ggml-metal-ops.cpp b/ggml/src/ggml-metal/ggml-metal-ops.cpp
-index 1ae7f3d..195c9ce 100644
+index 1ae7f3d..9d2e45d 100644
 --- a/ggml/src/ggml-metal/ggml-metal-ops.cpp
 +++ b/ggml/src/ggml-metal/ggml-metal-ops.cpp
-@@ -1434,6 +1434,11 @@ int ggml_metal_op_lightning_indexer(ggml_metal_op_t ctx, int idx) {
+@@ -3,6 +3,7 @@
+ #include "ggml.h"
+ #include "ggml-impl.h"
+ #include "ggml-backend-impl.h"
++#include "ggml-f5vb.h"
+
+ #include "ggml-metal-impl.h"
+ #include "ggml-metal-common.h"
+@@ -1434,6 +1435,11 @@ int ggml_metal_op_lightning_indexer(ggml_metal_op_t ctx, int idx) {
      auto pipeline = ggml_metal_library_get_pipeline_lightning_indexer(ctx->lib, op);
      ggml_metal_encoder_set_pipeline(enc, pipeline);
      ggml_metal_encoder_set_bytes(enc, &args, sizeof(args), 0);
@@ -13671,7 +13684,7 @@ index 1ae7f3d..195c9ce 100644
      ggml_metal_encoder_dispatch_threadgroups(enc,
              (k->ne[2] + nkptg - 1)/nkptg,
              (q->ne[2] + nbptg - 1)/nbptg,
-@@ -1759,12 +1764,16 @@ int ggml_metal_op_soft_max(ggml_metal_op_t ctx, int idx) {
+@@ -1759,12 +1765,16 @@ int ggml_metal_op_soft_max(ggml_metal_op_t ctx, int idx) {
  
      int nth = 32; // SIMD width
  
@@ -13690,7 +13703,7 @@ index 1ae7f3d..195c9ce 100644
              nth *= 2;
          }
      }
-@@ -2677,7 +2686,13 @@ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
+@@ -2677,7 +2687,13 @@ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
      const int16_t r2 = ne12/ne02;
      const int16_t r3 = ne13/ne03;
  
@@ -13705,18 +13718,28 @@ index 1ae7f3d..195c9ce 100644
  
      const int nr0 = pipeline.nr0;
      const int nr1 = pipeline.nr1;
-@@ -2727,8 +2742,304 @@ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
+@@ -2727,8 +2743,315 @@ static int ggml_metal_op_mul_mat_mv(ggml_metal_op_t ctx, int idx) {
      return 1;
  }
  
++// The tiled and fused paths are v1/v2 only. Use the bounded rotate + product
++// path for every TVM10 batch, including single-token generation.
++static uint64_t ggml_metal_tvm_offset(const ggml_tensor * op) {
++    const auto * a = op->src[0];
++    return a->op == GGML_OP_NONE && a->op_params[0] == GGML_F5VB_TVM10_LEAF ?
++        uint64_t(a->op_params[1]) * 64 : 0;
++}
++
 +// Batch-1 ops run as one fused GEMV dispatch when x, the row partials and at least one table fit in threadgroup memory.
 +static bool ggml_metal_f5t_use_gemv(const ggml_tensor * op) {
++    if (ggml_metal_tvm_offset(op)) return false;
 +    const auto * ids = op->src[2];
 +    const int64_t batch = ids ? ids->ne[1] : ggml_nrows(op);
 +    return batch == 1 && (op->src[0]->ne[0] + 4 * 32 + 512) * sizeof(float) <= 32768;
 +}
 +
 +static uint32_t ggml_metal_f5t_decode_splits(const ggml_tensor * op) {
++    if (ggml_metal_tvm_offset(op)) return 0;
 +    const auto * weights = op->src[0];
 +    const auto * ids = op->src[2];
 +    const int64_t batch = ids ? ids->ne[1] : ggml_nrows(op);
@@ -13731,6 +13754,7 @@ index 1ae7f3d..195c9ce 100644
 +// Prefill (batch > 1): rotate a chunk of rows into scratch, then the tiled simdgroup product (kernel_f5t_mm).
 +// GGML_F5T_MM=0 selects the previous per-row product for comparison.
 +static bool ggml_metal_f5t_use_mm(const ggml_tensor * op) {
++    if (ggml_metal_tvm_offset(op)) return false;
 +    static const bool off = getenv("GGML_F5T_MM") && !strcmp(getenv("GGML_F5T_MM"), "0");
 +    const auto * ids = op->src[2];
 +    const int64_t batch = ids ? ids->ne[1] : ggml_nrows(op);
@@ -13790,7 +13814,7 @@ index 1ae7f3d..195c9ce 100644
 +        d, (uint32_t) a->ne[1], (uint32_t) a->ne[2], ids ? (uint32_t) ids->ne[0] : 1u,
 +        (uint32_t) x->ne[1], (uint32_t) x->ne[2], width, 0, ids != nullptr,
 +        (float) (1.0 / std::sqrt((double) width)),
-+        0u, 0u,
++        0u, 0u, 0u, 0u, 0u, 0u, ggml_metal_tvm_offset(op),
 +    };
 +    // Batch-1 GEMV shape (measured on M4): RS strips of F5T_GEMV_ROWS rows
 +    // per threadgroup, NC SIMD groups per strip splitting the columns, LUT floats of staged table per section.
@@ -14010,7 +14034,7 @@ index 1ae7f3d..195c9ce 100644
  
      ggml_metal_library_t lib = ctx->lib;
      ggml_metal_encoder_t enc = ctx->enc;
-@@ -2743,6 +3054,10 @@ int ggml_metal_op_mul_mat(ggml_metal_op_t ctx, int idx) {
+@@ -2743,6 +3066,10 @@ int ggml_metal_op_mul_mat(ggml_metal_op_t ctx, int idx) {
          return ggml_metal_op_mul_mat_mma(ctx, idx);
      }
  
@@ -14021,7 +14045,7 @@ index 1ae7f3d..195c9ce 100644
      GGML_TENSOR_LOCALS( int32_t, ne0, op->src[0], ne);
      GGML_TENSOR_LOCALS(uint64_t, nb0, op->src[0], nb);
      GGML_TENSOR_LOCALS( int32_t, ne1, op->src[1], ne);
-@@ -2950,6 +3265,9 @@ size_t ggml_metal_op_mul_mat_id_extra_ids(const ggml_tensor * op) {
+@@ -2950,6 +3277,9 @@ size_t ggml_metal_op_mul_mat_id_extra_ids(const ggml_tensor * op) {
  
  int ggml_metal_op_mul_mat_id(ggml_metal_op_t ctx, int idx) {
      ggml_tensor * op = ctx->node(idx);
@@ -14031,7 +14055,7 @@ index 1ae7f3d..195c9ce 100644
  
      ggml_metal_library_t lib = ctx->lib;
      ggml_metal_encoder_t enc = ctx->enc;
-@@ -3263,7 +3581,10 @@ static bool ggml_metal_op_flash_attn_ext_use_tensor(const ggml_tensor * op, bool
+@@ -3263,7 +3593,10 @@ static bool ggml_metal_op_flash_attn_ext_use_tensor(const ggml_tensor * op, bool
  
      // few heads and small batches do not fill the GPU - the half8x8 kernel is faster there
      // TODO: tune per device
@@ -14043,7 +14067,7 @@ index 1ae7f3d..195c9ce 100644
          return false;
      }
  
-@@ -3461,6 +3782,51 @@ size_t ggml_metal_op_flash_attn_ext_extra_blk(const ggml_tensor * op) {
+@@ -3461,6 +3794,51 @@ size_t ggml_metal_op_flash_attn_ext_extra_blk(const ggml_tensor * op) {
      return res;
  }
  
@@ -14095,7 +14119,7 @@ index 1ae7f3d..195c9ce 100644
  size_t ggml_metal_op_flash_attn_ext_extra_tmp(const ggml_tensor * op) {
      assert(op->op == GGML_OP_FLASH_ATTN_EXT);
  
-@@ -3487,6 +3853,12 @@ size_t ggml_metal_op_flash_attn_ext_extra_tmp(const ggml_tensor * op) {
+@@ -3487,6 +3865,12 @@ size_t ggml_metal_op_flash_attn_ext_extra_tmp(const ggml_tensor * op) {
          res += ggml_type_size(GGML_TYPE_F32)*(ne01_max*ne02*ne03*nwg*(ne20 + 2));
      }
  
@@ -14108,7 +14132,7 @@ index 1ae7f3d..195c9ce 100644
      return res;
  }
  
-@@ -3840,7 +4212,11 @@ int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
+@@ -3840,7 +4224,11 @@ int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
          }
      }
  
@@ -14121,7 +14145,7 @@ index 1ae7f3d..195c9ce 100644
          // tensor API kernel
          const int nqptg = ne00 >= 512 ? OP_FLASH_ATTN_EXT_TENSOR_NQPSG_LARGE : OP_FLASH_ATTN_EXT_TENSOR_NQPSG; // queries per threadgroup
          const int ncpsg = OP_FLASH_ATTN_EXT_TENSOR_NCPSG; // cache values per threadgroup
-@@ -4073,7 +4449,9 @@ int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
+@@ -4073,7 +4461,9 @@ int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
              /*.logit_softcap =*/ logit_softcap,
          };
  
@@ -14132,7 +14156,7 @@ index 1ae7f3d..195c9ce 100644
  
          ggml_metal_encoder_set_pipeline(enc, pipeline);
          ggml_metal_encoder_set_bytes   (enc, &args, sizeof(args), 0);
-@@ -4084,13 +4462,40 @@ int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
+@@ -4084,13 +4474,40 @@ int ggml_metal_op_flash_attn_ext(ggml_metal_op_t ctx, int idx) {
          ggml_metal_encoder_set_buffer  (enc, bid_src4, 5);
          ggml_metal_encoder_set_buffer  (enc, bid_pad,  6);
          ggml_metal_encoder_set_buffer  (enc, bid_blk,  7);
@@ -14175,7 +14199,7 @@ index 1ae7f3d..195c9ce 100644
      } else {
          // half4x4 kernel
          // sparse: the index lists are per query row, so a threadgroup can share KV with Q == 1 only
-@@ -6097,6 +6502,7 @@ static void ggml_metal_op_top_k_radix(ggml_metal_op_t ctx, int idx) {
+@@ -6097,6 +6514,7 @@ static void ggml_metal_op_top_k_radix(ggml_metal_op_t ctx, int idx) {
          /*.nb02  =*/ nb02,
          /*.nb03  =*/ nb03,
          /*.top_k =*/ (int32_t) op->ne[0],
@@ -14263,10 +14287,10 @@ index 6c6fcb5..2d73ed5 100644
              tt += simd_sum((uint) t);
 diff --git a/ggml/src/ggml-metal/kernels/f5t.metal b/ggml/src/ggml-metal/kernels/f5t.metal
 new file mode 100644
-index 0000000..0a96db5
+index 0000000..809a6a1
 --- /dev/null
 +++ b/ggml/src/ggml-metal/kernels/f5t.metal
-@@ -0,0 +1,1180 @@
+@@ -0,0 +1,1205 @@
 +#include "common.h"
 +
 +// Wire layout from P2's F5T slot writer. All offsets are relative to this slot.
@@ -14313,7 +14337,7 @@ index 0000000..0a96db5
 +    } else if (h.reserved[1]) return false;
 +    return h.reserved[2] == 0;
 +}
-+static inline bool f5t_has_gain(device const f5t_header & h) { return h.version == 2 && (h.flags & F5T_FLAG_GAIN); }
++static inline bool f5t_has_gain(device const f5t_header & h) { return (h.version == 2 || h.version == 3) && (h.flags & F5T_FLAG_GAIN); }
 +// the gain folds into the column scale, rounded once: w = table[state] * f32(scale[col] * g). Safe math, so no
 +// compiler reassociates it with the input multiply (the kernels then compute x_r[col] * f32(scale[col] * g)).
 +static inline float f5t_gscale(float s, float g) {
@@ -14325,8 +14349,8 @@ index 0000000..0a96db5
 +// (H4 h4_bank.py, read in place: header 64 B | index 32 B per slot | masks | pool): slot e is the record at
 +// index[e].offset (from the bank start), bounded by index[e].len; offset 0 = absent (a zero expert, exactly like an
 +// all-zero fixed slot). Any other bank is a fixed-capacity bank (slot e at e x slot_bytes), unchanged. Records keep
-+// their own rates (section classes) and L, so every expert takes its own decode path; the shape must equal the
-+// bank's (no zero rows, no partial widths): a record of another shape fails f5t_valid -> NaN rows, never silent.
++// their own rates (section classes) and L, so every expert takes its own decode path; only verified TVM10 leaves support
++// compact dimensions. Their output tail is zero and the down projection reads just the kept prefix.
 +#define F5VB_MAGIC 0x42563546u
 +static inline device const uchar * f5t_slot(constant ggml_metal_kargs_f5t & p, device const uchar * bank, int expert,
 +                                            thread ulong & cap, thread bool & absent) {
@@ -14345,11 +14369,18 @@ index 0000000..0a96db5
 +
 +static inline bool f5t_valid(device const f5t_header & h, device const uchar * slot,
 +                             constant ggml_metal_kargs_f5t & p, ulong cap) {
-+    if (h.magic != 0x31543546u || !f5t_v2_ok(h) || h.d != p.d || h.m != p.m ||
-+        (h.L != 8 && h.L != 12) || !h.block || h.block % 64 || h.m % h.block ||
++    // v3 offsets, unit masks, gain and bank hash were checked on the host.
++    if (p.tvm_offset) {
++        if (h.version != 3 || h.L != 10 || (h.flags & 192u) != 192u || (h.flags & ~207u) ||
++            !h.d || !h.m || h.d > p.d || h.m > p.m || h.m % 64 ||
++            ((h.d != p.d || h.m != p.m) && !(h.flags & F5T_FLAG_UNITS))) return false;
++    } else if (!f5t_v2_ok(h) || h.d != p.d || h.m != p.m || (h.L != 8 && h.L != 12)) return false;
++    const uint width = h.d & -h.d;
++    if (h.magic != 0x31543546u || width < 64 || h.d / width > 7 ||
++        !h.block || h.block % 64 || h.m % h.block ||
 +        h.nsec > 15 || h.used > cap || h.signs != 64 ||
 +        !f5t_field(h.signs, (h.d + 7) / 8, h.used) || !f5t_field(h.scale, h.d * 4, h.used) ||
-+        (p.width != p.d && !f5t_field(h.mix, 49 * 4, h.used)) ||
++        (width != h.d && !f5t_field(h.mix, 49 * 4, h.used)) ||
 +        !f5t_field(h.sections, h.nsec * sizeof(f5t_section), h.used)) {
 +        return false;
 +    }
@@ -14357,7 +14388,10 @@ index 0000000..0a96db5
 +    uint remaining = h.d;
 +    for (uint i = 0; i < h.nsec; ++i) {
 +        device const auto & s = sections[i];
-+        if ((s.V != 1 && s.V != 2) || s.B < 1 || s.B > 8 || s.B >= h.L || s.k > remaining) {
++        if (p.tvm_offset && (s.cls < 1 || s.cls > 6 || s.table ||
++                s.V != (s.cls <= 3 ? 4u : 2u) || s.B != (s.cls <= 3 ? 2*s.cls : s.cls))) return false;
++        if ((s.V != 1 && s.V != 2 && !(p.tvm_offset && s.V == 4)) ||
++                s.B < 1 || s.B > 8 || s.B >= h.L || s.k > remaining || h.block % (32*s.V)) {
 +            return false;
 +        }
 +        remaining -= s.k;
@@ -14365,7 +14399,7 @@ index 0000000..0a96db5
 +        if (!f5t_field(s.cols, s.k * 4, h.used) ||
 +            !f5t_field(s.path, ulong(h.m / (32 * s.V)) * s.k * s.B * 4, h.used) ||
 +            s.seed > h.used || (seed_bits + 7) / 8 > h.used - s.seed ||
-+            !f5t_field(s.table, (1u << h.L) * s.V * 4, h.used)) {
++            (!p.tvm_offset && !f5t_field(s.table, (1u << h.L) * s.V * 4, h.used))) {
 +            return false;
 +        }
 +    }
@@ -14401,17 +14435,21 @@ index 0000000..0a96db5
 +        return;
 +    }
 +    if (!tid) status = h.nsec;
++    // Compact down projections read the first h.d inputs. Keep the nominal
++    // scratch stride and status offset even when adjacent routes differ.
++    const uint width = h.d & -h.d;
++    const float norm = width == p.width ? p.norm : rsqrt(float(width));
 +    uint i1 = p.indexed ? row % p.routes % p.x_ne1 : row % p.x_ne1;
 +    uint i2 = p.indexed ? row / p.routes : row / p.x_ne1 % p.x_ne2;
 +    uint i3 = p.indexed ? 0 : row / p.x_ne1 / p.x_ne2;
 +    device const float * x = (device const float *)(input + i1 * p.x_nb1 + i2 * p.x_nb2 + i3 * p.x_nb3);
-+    for (uint i = tid; i < p.d; i += nt) {
++    for (uint i = tid; i < h.d; i += nt) {
 +        const bool neg = (slot[h.signs + (i >> 3)] >> (7 - (i & 7))) & 1;
 +        work[i] = neg ? -x[i] : x[i];
 +    }
 +    threadgroup_barrier(mem_flags::mem_threadgroup);
-+    for (uint stride = 1; stride < p.width; stride *= 2) {
-+        for (uint i = tid; i < p.d / 2; i += nt) {
++    for (uint stride = 1; stride < width; stride *= 2) {
++        for (uint i = tid; i < h.d / 2; i += nt) {
 +            uint lo = 2 * (i & -stride) + (i & (stride - 1));
 +            float a = work[lo], b = work[lo + stride];
 +            work[lo] = a + b;
@@ -14419,18 +14457,18 @@ index 0000000..0a96db5
 +        }
 +        threadgroup_barrier(mem_flags::mem_threadgroup);
 +    }
-+    const uint q = p.d / p.width;
++    const uint q = h.d / width;
 +    device const float * mix = (device const float *)(slot + h.mix);
-+    for (uint i = tid; i < p.width; i += nt) {
++    for (uint i = tid; i < width; i += nt) {
 +        float normalized[7];
-+        for (uint j = 0; j < q; ++j) normalized[j] = work[j * p.width + i] * p.norm;
++        for (uint j = 0; j < q; ++j) normalized[j] = work[j * width + i] * norm;
 +        for (uint k = 0; k < q; ++k) {
 +            float y = normalized[0];
 +            if (q > 1) {
 +                y = 0;
 +                for (uint j = 0; j < q; ++j) y = fma(mix[k * q + j], normalized[j], y);
 +            }
-+            work[k * p.width + i] = y;
++            work[k * width + i] = y;
 +        }
 +    }
 +    threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -14443,8 +14481,8 @@ index 0000000..0a96db5
 +        device const uint * cols = (device const uint *)(slot + sections[s].cols);
 +        for (uint j = tid; j < sections[s].k; j += nt) {
 +            uint c = cols[j];
-+            const float sc = c < p.d ? (has_gain ? f5t_gscale(scale[c], gain) : scale[c]) : 0.0f;
-+            xs[base + j] = c < p.d ? work[c] * sc : NAN;
++            const float sc = c < h.d ? (has_gain ? f5t_gscale(scale[c], gain) : scale[c]) : 0.0f;
++            xs[base + j] = c < h.d ? work[c] * sc : NAN;
 +        }
 +        coded = base + sections[s].k;
 +    }
@@ -14472,10 +14510,12 @@ index 0000000..0a96db5
 +// each lane extracts overlapping L-bit windows for eight output rows.
 +template<uint V, uint B>
 +static inline void f5t_dot(device const uchar * slot, device const f5t_header & h,
-+        device const f5t_section & s, device const float * xs, uint row, uint tid, thread float * acc) {
++        device const f5t_section & s, device const float * xs, uint row, uint tid, thread float * acc,
++        device const half * frozen) {
 +    const uint pk = row / (32 * V), symbol = row / V % 32, mask = (1u << h.L) - 1;
 +    device const uint * path = (device const uint *)(slot + s.path);
 +    device const float * table = (device const float *)(slot + s.table);
++    if (h.version == 3) frozen += s.cls <= 3 ? 4096u*(s.cls-1) : 12288u+2048u*(s.cls-4);
 +    for (uint j = tid; j < s.k; j += 128) {
 +        device const uint * words = path + (ulong(pk) * s.k + j) * B;
 +        float x = xs[j];
@@ -14495,7 +14535,10 @@ index 0000000..0a96db5
 +                state |= prev << shift;
 +            }
 +            state &= mask;
-+            FOR_UNROLL(uint v = 0; v < V; ++v) acc[u * V + v] = fma(table[state * V + v], x, acc[u * V + v]);
++            FOR_UNROLL(uint v = 0; v < V; ++v) {
++                float w = h.version == 3 ? float(frozen[state * V + v]) : table[state * V + v];
++                acc[u * V + v] = fma(w, x, acc[u * V + v]);
++            }
 +        }
 +    }
 +}
@@ -14517,15 +14560,21 @@ index 0000000..0a96db5
 +    device const uchar * slot = f5t_slot(p, bank, f5t_expert(p, ids, route), cap, absent);
 +    device const auto & h = *(device const f5t_header *)slot;
 +    device const auto * sections = (device const f5t_section *)(slot + h.sections);
++    if (row >= h.m) {
++        if (tid < 8) dst[tid] = 0.0f;
++        return;
++    }
++    device const half * frozen = (device const half *)(bank + p.tvm_offset);
 +    float acc[8] = {};
 +    for (uint i = 0; i < nsec; ++i) {
 +        device const auto & s = sections[i];
-+#define F5T_DOT(V,B) case (V * 16 + B): f5t_dot<V,B>(slot,h,s,xs,row,tid,acc); break
++#define F5T_DOT(V,B) case (V * 16 + B): f5t_dot<V,B>(slot,h,s,xs,row,tid,acc,frozen); break
 +        switch (s.V * 16 + s.B) {
 +            F5T_DOT(1,1); F5T_DOT(1,2); F5T_DOT(1,3); F5T_DOT(1,4);
 +            F5T_DOT(1,5); F5T_DOT(1,6); F5T_DOT(1,7); F5T_DOT(1,8);
 +            F5T_DOT(2,1); F5T_DOT(2,2); F5T_DOT(2,3); F5T_DOT(2,4);
 +            F5T_DOT(2,5); F5T_DOT(2,6); F5T_DOT(2,7); F5T_DOT(2,8);
++            F5T_DOT(4,2); F5T_DOT(4,4); F5T_DOT(4,6);
 +        }
 +#undef F5T_DOT
 +        xs += s.k;
@@ -17097,12 +17146,13 @@ index 0000000..f06ad2f
 +}  // namespace f5vb_bank
 diff --git a/src/llama-f5vb.cpp b/src/llama-f5vb.cpp
 new file mode 100644
-index 0000000..f36832e
+index 0000000..c6e4581
 --- /dev/null
 +++ b/src/llama-f5vb.cpp
-@@ -0,0 +1,532 @@
+@@ -0,0 +1,551 @@
 +// llama-f5vb.cpp: see llama-f5vb.h (H-g slice 2). Target: NVIDIA.
 +#include "llama-f5vb.h"
++#include "../ggml/src/ggml-cuda/f5t-tvm10-tables.h"
 +
 +#include "llama-impl.h"
 +#include "llama-graph.h"
@@ -17351,7 +17401,7 @@ index 0000000..f36832e
 +            kts[pl][p] = ggml_new_tensor_3d(ctx_keys, GGML_TYPE_F5T_C08, b.d, b.m, n_expert);
 +            ggml_format_name(kts[pl][p], "blk.%d.ffn_%s_exps.f5vb_resident", il_of_pl[pl], F5VB_PROJ[p]);
 +            offs[pl][p] = end;
-+            end = f5vb_bank::a64(end + srcs[(size_t) pl * 3 + p].bytes);
++            end = f5vb_bank::a64(end + srcs[(size_t) pl * 3 + p].bytes) + sizeof(tvm10_table_half);
 +        }
 +        size_t size = end;
 +        for (int p = 0; p < 3; ++p) size = std::max(size, offs[pl][p] + ggml_backend_buft_get_alloc_size(buft, kts[pl][p]));
@@ -17369,7 +17419,7 @@ index 0000000..f36832e
 +        if (tot > 0 && need > fr) {
 +            throw std::runtime_error(format("f5vb: this file needs about %.1f GiB on %s (expert banks %.1f + rest of the file %.1f + "
 +                                            "4 GiB for the KV cache and buffers) but it reports %.1f GiB free (of %.1f GiB). On a Mac "
-+                                            "raise the GPU working set (sudo sysctl iogpu.wired_limit_mb=N) or use a smaller file",
++                                            "check the available Metal working set or use a smaller file",
 +                                            need / 1073741824.0, ggml_backend_dev_name(dev), banks_b / 1073741824.0, rest / 1073741824.0,
 +                                            fr / 1073741824.0, tot / 1073741824.0));
 +        }
@@ -17414,6 +17464,7 @@ index 0000000..f36832e
 +            f->seek(s.offs, SEEK_SET); f->read_raw(hb3[p].data(), s.bytes);
 +        }
 +        std::string why3[3];
++        bool tvm[3] = {};
 +        auto verify_body = [&](int p) {
 +            const src_t & s = srcs[(size_t) pl * 3 + p];
 +            const f5vb_bank::Bank & b = banks[(size_t) pl * 3 + p];
@@ -17430,7 +17481,16 @@ index 0000000..f36832e
 +                if (const char * w = f5vb_bank::check_record_mask(hb.data() + en.off, b, (uint32_t) e, (uint32_t) n_ff_exp_)) {
 +                    why3[p] = format("f5vb: %s slot %d: %s", s.name.c_str(), e, w); return;
 +                }
-+                L0 = L0 ? L0 : ((const f5vb_bank::RecHdr *) (hb.data() + en.off))->L;
++                f5vb_bank::RecHdr h;
++                memcpy(&h, hb.data() + en.off, sizeof(h));
++                if ((L0 && tvm[p] != (h.version == 3)) ||
++                    (h.version == 3 && (!(h.flags & 128u) || h.L != 10)) ||
++                    (h.version != 3 && (h.m != b.m || h.d != b.d))) {
++                    why3[p] = "f5vb: unsupported Metal record family or shape in " + s.name;
++                    return;
++                }
++                tvm[p] = h.version == 3;
++                L0 = h.L;
 +            }
 +            if (!L0) why3[p] = format("f5vb: layer %d %s holds no record", il, F5VB_PROJ[p]);
 +        };
@@ -17447,11 +17507,19 @@ index 0000000..f36832e
 +            const src_t & s = srcs[(size_t) pl * 3 + p];
 +            ggml_tensor * t = kt[p];
 +            // the bank bytes, unchanged (no fold: Metal folds), written through an exact-size I8 view at the same address
-+            ggml_tensor * raw = ggml_new_tensor_1d(ctx_keys, GGML_TYPE_I8, (int64_t) s.bytes);
++            const size_t table = f5vb_bank::a64(s.bytes);
++            const size_t len = tvm[p] ? table + sizeof(tvm10_table_half) : s.bytes;
++            ggml_tensor * raw = ggml_new_tensor_1d(ctx_keys, GGML_TYPE_I8, (int64_t) len);
 +            ggml_format_name(raw, "blk.%d.ffn_%s_exps.f5vb_bytes", il, F5VB_PROJ[p]);
 +            if (ggml_backend_tensor_alloc(buf, raw, base + off[p]) != GGML_STATUS_SUCCESS ||
 +                ggml_backend_tensor_alloc(buf, t, base + off[p]) != GGML_STATUS_SUCCESS) throw std::runtime_error("f5vb: bank placement failed");
 +            ggml_backend_tensor_set(raw, hb3[p].data(), 0, hb3[p].size());
++            if (tvm[p]) {
++                GGML_ASSERT(table / 64 <= INT32_MAX);
++                ggml_backend_tensor_set(raw, tvm10_table_half, table, sizeof(tvm10_table_half));
++                t->op_params[0] = GGML_F5VB_TVM10_LEAF;
++                t->op_params[1] = int32_t(table / 64);
++            }
 +            std::vector<uint8_t>().swap(hb3[p]);
 +            keys[(size_t) pl * 3 + p] = t;
 +            total += s.bytes;

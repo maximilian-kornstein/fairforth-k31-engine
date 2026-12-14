@@ -1,0 +1,15 @@
+/.mac/
+/llama.cpp/
+__pycache__/
+*.pyc
+/weights/
+*.gguf
+/report*.json
+/test.jsonl
+/.pro/
+*.f5t
+*.f5vb
+*.safetensors
+*.progress
+*.partial
+/reports/

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches llama.cpp at the pinned commit, applies k31-engine.patch, builds llama-server and llama-gguf-split with CUDA.
+# Fetches llama.cpp at the pinned commit, applies k31-engine.patch, builds llama-server, llama-bench and llama-gguf-split with CUDA.
 # Usage: ./build.sh                       (cards with compute capability 12.0, e.g. RTX PRO 6000 Blackwell)
 #        CUDA_ARCHS="86;120" ./build.sh   (add your card's architecture, e.g. 86 for an A40)
 #        CUDA_ARCHS="70" ./build.sh       (V100: needs a CUDA 12 toolkit, 12.4 to 12.9; CUDA 13 dropped sm_70)
@@ -52,8 +52,12 @@ if [ ! -d llama.cpp ]; then
   git -C llama.cpp checkout -q FETCH_HEAD
   git -C llama.cpp apply --whitespace=nowarn "$here/k31-engine.patch"
 fi
+if [[ $(git -C llama.cpp rev-parse HEAD) != "$COMMIT" ]] || ! git -C llama.cpp apply --reverse --check "$here/k31-engine.patch"; then
+  echo "The llama.cpp tree does not match this preview. Build from a fresh copy of the engine." >&2
+  exit 1
+fi
 cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release \
   -DGGML_CUDA=ON -DGGML_F5T_CUDA=ON -DGGML_F5VB_STREAM=ON -DGGML_NATIVE=OFF \
   "-DCMAKE_CUDA_ARCHITECTURES=$ARCHS" ${extra[@]+"${extra[@]}"}
-cmake --build llama.cpp/build --target llama-server llama-gguf-split -j
+cmake --build llama.cpp/build --target llama-server llama-gguf-split llama-bench -j "${JOBS:-4}"
 echo "built: $here/llama.cpp/build/bin/llama-server"
