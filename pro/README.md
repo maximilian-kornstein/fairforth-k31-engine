@@ -42,6 +42,8 @@ The reference is Moonshot's original MXFP4 data. A Python reader decodes the sto
 
 The [first pilot](FIRST-PILOT.md) used layers 1, 21 and 67. For the next 12 layers we selected eight compact and four full-width experts. The first 446 allocation restored every compact expert. Mean matrix error fell 9.68% while projected output error **rose 5.13%**. That failure motivated the three-group revision. On the same sample, the 710 candidate lowered projected output error 2.62% versus the first 710 design. See [first comparison](uniform-results.json). Neither sample estimates the model's routing distribution.
 
+**Known 710 failures** — On the two full-width down projections that regressed in the original pilot, relative matrix error moved from 0.2498 to 0.2137 in both cases. The published 446 scored 0.2423 and 0.2444. These two cases informed the new allocation and are excluded from the fresh comparisons. [Recheck data](recheck-results.json) covers layer 21 expert 0 and layer 67 expert 11. After building the encoder, run `OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 python3 pro/recheck.py --download` to reproduce.
+
 For a third 446 experiment we kept the published codes and masks and fitted a single down gain per expert on 128 separate Gaussian vectors, seed 241203. The fit moves at most 15% toward the least-squares down-matrix optimum. Across another 12 experts, mean Gaussian error fell 0.10% and projected error rose 0.007%. [All gain results](refit-results.json). This remains a sample experiment only.
 
 ```bash
