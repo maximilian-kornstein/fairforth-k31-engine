@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -66,6 +67,16 @@ def save(path, data):
     tmp.replace(path)
 
 
+def pool_stats(log):
+    # Printed by the engine on normal shutdown, if a pool was initialized.
+    counters = []
+    with log.open(errors="replace") as stream:
+        for line in stream:
+            if "F5VB_STATS " in line:
+                counters.append({k:int(v) for k,v in re.findall(r"(\w+)=(\d+)",line.split("F5VB_STATS ")[1])})
+    return counters
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("output",type=Path)
@@ -107,7 +118,7 @@ def main():
     with (a.output/"server.log").open("w") as logs:
         start=time.monotonic()
         server=subprocess.Popen(cmd,stdout=logs,stderr=subprocess.STDOUT,
-                                env=dict(os.environ,GGML_CUDA_F32_EXACT="1"))
+                                env=dict(os.environ,GGML_CUDA_F32_EXACT="1",LLAMA_F5VB_STATS="1"))
         stop=threading.Event()
         watcher=threading.Thread(target=monitor,args=(server,stop,stats),daemon=True)
         watcher.start()
@@ -142,6 +153,11 @@ def main():
                     server.kill()
                     server.wait()
             watcher.join()
+            stats["pool_stats"] = pool_stats(a.output/"server.log")
+            stats["pool_settings"] = {key:os.environ.get("LLAMA_F5VB_"+key) for key in
+                                      ["PF","PF_TAU","PF_K","POOL_MB","SLAB_SLOTS","VERIFY_THREADS"]}
+            if any(s.get("violations") or s.get("check_fail") for s in stats["pool_stats"]):
+                stats["complete"] = False
             save(a.output/"session.json",stats)
     return int(not stats["complete"])
 

@@ -8,7 +8,7 @@ mkdir "$3"
 dest=$(cd "$3" && pwd)
 cd "$(dirname "$0")/.."
 mkdir "$dest"/{bin,licenses,release}
-cp run.sh field_test.py trial.py compare.py k31-engine.patch TESTING.md planner.html "$dest/"
+cp run.sh field_test.py trial.py paired.py compare.py VALIDATE.md k31-engine.patch TESTING.md planner.html "$dest/"
 cp release/parts.txt release/fetch-runtime.sh "$dest/release/"
 cp release/Dockerfile release/QUICKSTART.md "$dest/"
 cp release/dockerignore "$dest/.dockerignore"

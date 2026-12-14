@@ -10,4 +10,4 @@ git -C "$src" apply --whitespace=nowarn --include=src/llama-f5vb-bank.h \
     --include=ggml/src/ggml-cuda/f5t-tvm10-tables.h "$PWD/k31-engine.patch"
 "${CXX:-g++}" -O3 -march=native -std=c++17 -fopenmp -I"$src/src" -I"$src/ggml/src/ggml-cuda" pro/encode.cpp -o .pro/encode
 cp "$src/ggml/src/ggml-cuda/f5t-tvm10-tables.h" .pro/tables.h
-echo "Built .pro/encode for this CPU. See pro/README.md for a 142.5 MB pilot."
+echo "Built .pro/encode for this CPU. See pro/README.md for the sample tests."

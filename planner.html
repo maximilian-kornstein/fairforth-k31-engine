@@ -23,7 +23,7 @@ textarea{font:14px/1.5 ui-monospace,monospace;margin-bottom:12px}summary{cursor:
 <p>Explore a hardware budget before downloading the weights. All calculations run offline. These estimates do not establish model compatibility or speed.</p>
 <section>
 <aside>
-<label>Weight layout<select id="layout"><option value="446">446 GB · published</option><option value="710">710 GB · design only</option></select></label>
+<label>Weight layout<select id="layout"><option value="446">446 GB · published</option><option value="446b">446 GB · proposed revision</option><option value="710">710 GB · design only</option></select></label>
 <label>Platform<select id="platform"><option value="mac">Apple Silicon · experimental</option><option value="cuda">Linux · NVIDIA</option></select></label>
 <label>Installed memory (GiB)<input id="ram" type="number" min="1" value="512"></label>
 <label>Download bandwidth (Mbps)<input id="network" type="number" min="1" value="500"></label>
@@ -55,9 +55,10 @@ const val=id=>el(id).valueAsNumber;
 function update(){
  const mac=el("platform").value==="mac", ram=val("ram"), net=val("network"), free=val("working");
  el("cuda").hidden=mac;el("mac").hidden=!mac;
- const draft=el("layout").value==="710", bytes=draft?709975490112:446102563712;
+ const layout=el("layout").value, draft=layout!=="446";
+ const bytes=layout==="710"?709966323072:layout==="446b"?445913924672:446102563712;
  const size=bytes/2**30, delta=ram-size;
- el("disk").textContent=draft?"Projected transfer only. No 710 GB checkpoint is available.":"446.11 GB for direct loading. Merging requires 892.21 GB total. Allow additional working space.";
+ el("disk").textContent=draft?(layout==="710"?"Projected transfer only. No 710 GB checkpoint is available.":"Projected transfer only. The proposed 446 GB revision is unbuilt."):"446.11 GB for direct loading. Merging requires 892.21 GB total. Allow additional working space.";
  el("remaining").textContent=ram>0?Math.abs(delta).toFixed(2)+" GiB "+(delta<0?"short":"left"):"Enter memory";
  el("fill").max=ram>0?ram:size;el("fill").value=size;
  el("memnote").textContent=size.toFixed(2)+" GiB in weights alone. This comparison excludes runtime and OS memory.";
@@ -70,10 +71,10 @@ function update(){
  }else{
   const link=val("link"), miss=val("miss");
   el("kind").textContent="PCIe transfer time per token";
-  el("value").textContent=link>0&&miss>=0&&miss<=100?((draft?659.416450304:395.543523904)*16/896*miss*10/link).toFixed(1)+" ms":"Check link and miss rate";
+  el("value").textContent=link>0&&miss>=0&&miss<=100?(((bytes-50559039808)/1e9)*16/896*miss*10/link).toFixed(1)+" ms":"Check link and miss rate";
   el("detail").textContent="Uniform routing scenario. Generation also requires model computation and attention.";
  }
- el("report").value=["Fairforth K3.1 / "+(draft?"710 GB design / ":"446 GB / ")+(mac?"Apple Silicon":"Linux CUDA"),"Chip, RAM, GPU, OS and driver: ___","Weight revision, engine commit, flags: ___","Command and result or first error: ___",mac?"Working set and nine Metal comparisons: ___":"PCIe link, startup time, peak RAM and VRAM: ___","Measured prompt and generation rates, context: ___","Tool calls /5, follow-ups /5, control: ___"].join("\n");
+ el("report").value=["Fairforth K3.1 / "+(layout==="710"?"710 GB design / ":draft?"446 GB proposal / ":"446 GB / ")+(mac?"Apple Silicon":"Linux CUDA"),"Chip, RAM, GPU, OS and driver: ___","Weight revision, engine commit, flags: ___","Command and result or first error: ___",mac?"Working set and nine Metal comparisons: ___":"PCIe link, startup time, peak RAM and VRAM: ___","Measured prompt and generation rates, context: ___","Tool calls /5, follow-ups /5, control: ___"].join("\n");
 }
 document.addEventListener("input",update);el("copy").onclick=()=>{el("report").focus();el("report").select()};update();
 </script>

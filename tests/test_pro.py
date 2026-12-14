@@ -99,3 +99,30 @@ class BankWriter(unittest.TestCase):
         self.assertEqual(entries[1][0],bank.stat().st_size)
         self.assertEqual(target.read_bytes()[len(header):],bank.read_bytes()+b"Y"*64)
         self.assertIn(build.digest(target),(out/"SHA256SUMS").read_text())
+
+    def test_variable_resume_and_copy(self):
+        from pro.profiles import Allocation
+        copied = self.root/"copy"
+        copied.write_bytes(b"F5T1"+b"A"*124)
+        allocations = [Allocation(0,0,128)] + [Allocation(2,0,64)]*8
+        layout = build.Layout(copied,[0]*9,allocations,build.index("gate"))
+        def encode(args,**kwargs):
+            number=Path(args[2]).read_bytes()[0]
+            self.assertEqual(args[4:],["2","0"])
+            self.calls.append(number)
+            if number==8 and self.calls.count(8)==1:
+                raise RuntimeError("interrupt")
+            Path(args[3]).write_bytes(b"F5T1"+bytes([number])*60)
+        def write(profile="446"):
+            build.bank(self.root,self.banks,1,"gate",self.encoder,profile,layout)
+        with patch.object(build.subprocess,"run",encode):
+            with self.assertRaises(RuntimeError):
+                write()
+            with self.assertRaisesRegex(ValueError,"changed input"):
+                write("710")
+            write()
+            write()
+        data=next(self.banks.glob("*.f5vb")).read_bytes()
+        self.assertEqual(data[build.HEADER:build.HEADER+128],copied.read_bytes())
+        self.assertEqual(self.calls,list(range(1,9))+[8])
+        self.assertEqual(len(data),build.HEADER+640)

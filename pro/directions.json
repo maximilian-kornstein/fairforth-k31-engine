@@ -1,0 +1,152 @@
+{
+  "embedding.bin": [
+    "model-00094-of-000096.safetensors",
+    2466251336,
+    1835008,
+    "9d80c87602dbade717259feafacac0f1ac71dd69baf1db28435bce7fb536008b"
+  ],
+  "4-norm.bin": [
+    "model-00005-of-000096.safetensors",
+    381359120,
+    14336,
+    "ec741c5a8732966e4d20a50dfdbb6dbb9b2536e75f71f4f9116ffbb71cf2fe3b"
+  ],
+  "4-proj.bin": [
+    "model-00005-of-000096.safetensors",
+    14307344,
+    51380224,
+    "64a5a3efc2adcd9a4b3b0705eaea1776b7486e20a9efb3fd9e570142cc491da9"
+  ],
+  "12-norm.bin": [
+    "model-00013-of-000096.safetensors",
+    381364528,
+    14336,
+    "2f132eeb33b4fe3ff14af77f1fce12949f90a0ee223967aa81f596355275025d"
+  ],
+  "12-proj.bin": [
+    "model-00013-of-000096.safetensors",
+    14312752,
+    51380224,
+    "de0e8715f26fdd78d04e2af2407fecf49becbc9275dbccc9f1c88980051943f6"
+  ],
+  "18-norm.bin": [
+    "model-00019-of-000096.safetensors",
+    381364528,
+    14336,
+    "01081d5486308de9c7618ab8f0fb004f29d4f960125fe1bdc72fe7ba5af39bfd"
+  ],
+  "18-proj.bin": [
+    "model-00019-of-000096.safetensors",
+    14312752,
+    51380224,
+    "215683c99f8c3394fea2cd084a9f73d98db66ed0f72db9ec3dcdb4ccc0d83bc7"
+  ],
+  "26-norm.bin": [
+    "model-00027-of-000096.safetensors",
+    381364528,
+    14336,
+    "1135ac21a4b79a2f2f28ebdb716e403d4d2f8e6be1e84c3f76613641fd5687dd"
+  ],
+  "26-proj.bin": [
+    "model-00027-of-000096.safetensors",
+    14312752,
+    51380224,
+    "35a1b018d595b65865f7c278cd3f4d83234615db158fda1ae61913d4d865bf72"
+  ],
+  "35-norm.bin": [
+    "model-00036-of-000096.safetensors",
+    380724128,
+    14336,
+    "986b4470510dbfd243ec99f4f857f216a2e89d62342f8ea49c04e8ab83d47549"
+  ],
+  "35-proj.bin": [
+    "model-00036-of-000096.safetensors",
+    13672352,
+    51380224,
+    "851796ffb71c28cf1b7370832721a29f3f9bd5b47364c50778a7527c08bb4ef4"
+  ],
+  "43-norm.bin": [
+    "model-00044-of-000096.safetensors",
+    380724128,
+    14336,
+    "f37cc2d1e0f249de8a5cc7154f1b552f237513c38a91069a047ac829a5d043af"
+  ],
+  "43-proj.bin": [
+    "model-00044-of-000096.safetensors",
+    13672352,
+    51380224,
+    "7d7c293df25ec5ae1156695e98f9ab712ea8f145da5a97cf47d28230dcca08a2"
+  ],
+  "51-norm.bin": [
+    "model-00052-of-000096.safetensors",
+    380724128,
+    14336,
+    "8c01c8b6e164d5b40de608745025d8ea212c807e679b5c217d23e2f6e700a6c3"
+  ],
+  "51-proj.bin": [
+    "model-00052-of-000096.safetensors",
+    13672352,
+    51380224,
+    "202b12b0ec547cffa82074c6556ab7b4e47317ed7e1172d0e9a149b0cc0166d2"
+  ],
+  "59-norm.bin": [
+    "model-00060-of-000096.safetensors",
+    380724128,
+    14336,
+    "a4c93b3ff5f76547943d542e346b2b032a1b7379ed25732567fede7009102ee2"
+  ],
+  "59-proj.bin": [
+    "model-00060-of-000096.safetensors",
+    13672352,
+    51380224,
+    "832f1729b533458d2dbd4da3f0f0deffa40864e2037bedd0b207461b37c8d3a4"
+  ],
+  "65-norm.bin": [
+    "model-00066-of-000096.safetensors",
+    381364528,
+    14336,
+    "0c046a3aa39cc41bc05e6723214280112bfc60b3cc601155f59c66977e27d536"
+  ],
+  "65-proj.bin": [
+    "model-00066-of-000096.safetensors",
+    14312752,
+    51380224,
+    "4a875685c2f5c13c5b5bc00562fb0dc5ee8b49b124c849b180993fca62cdace2"
+  ],
+  "72-norm.bin": [
+    "model-00073-of-000096.safetensors",
+    381364528,
+    14336,
+    "1329766ed9fcf0c5b4dc3c54d2f5dbead5ec861a194ddd014b78488ab74d3327"
+  ],
+  "72-proj.bin": [
+    "model-00073-of-000096.safetensors",
+    14312752,
+    51380224,
+    "e374f156e768ade1a6d1b2c7d1cafffc3c66a597cffc45e2996d82dfe9ff104b"
+  ],
+  "81-norm.bin": [
+    "model-00082-of-000096.safetensors",
+    381364528,
+    14336,
+    "50efb2c21ff90a2d0f9940edc0f456015fc25542f735ebf1839128592f2011ee"
+  ],
+  "81-proj.bin": [
+    "model-00082-of-000096.safetensors",
+    14312752,
+    51380224,
+    "5f8daf1c5134bebf2f8157481f5e8758155d4e62d528dbb28674b435b3d4bf76"
+  ],
+  "90-norm.bin": [
+    "model-00091-of-000096.safetensors",
+    381364528,
+    14336,
+    "a301d0de1eac78ddd46bf0e4966e95ebcd8489421a94a99da17485a642bb9872"
+  ],
+  "90-proj.bin": [
+    "model-00091-of-000096.safetensors",
+    14312752,
+    51380224,
+    "b4231690bec4cb529d14b261d3a0d7d1772fe31b105fe55d3e2776c764b604d1"
+  ]
+}

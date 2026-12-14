@@ -2,9 +2,11 @@
 
 Run [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), a 446 GB compression of Moonshot AI’s Kimi K3.1 Pro. This patch adds a decoder for the custom TVM10 expert records that stock llama.cpp, Ollama and LM Studio cannot load.
 
-[Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-planner.html) · [Benchmarks and feedback](TESTING.md) · [710 GB research](pro/README.md)
+[Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-planner.html) · [Benchmarks and feedback](TESTING.md) · [446 and 710 GB experiments](pro/README.md)
 
 **The weights are unchanged.** This preview adds an Apple Silicon test, prebuilt Linux tools, a Docker build and direct loading of the published shards. Save the planner as an HTML file and open it locally to estimate disk, memory and transfer time.
+
+**Testing the next builds** — [Run a 21.8 MB CPU sample](pro/README.md) or [measure the published model](TESTING.md#compare-local-checkpoints). Both new layouts are experimental. The [independent validation checklist](VALIDATE.md) separates quality probes from full-model results.
 
 ## Apple Silicon · try six records with 14.7 MB of model data
 
@@ -91,7 +93,7 @@ For the experimental direct path, replace `k31.gguf` with the path to `Kimi-K3.1
 | Split versus merged | A small control model matched all 48 generated IDs and ranked top-five log probabilities on CPU. Fairforth parity is still open |
 | Apple Silicon preview | Built for macOS 15 arm64. The server version check passed. Metal products and generation need volunteer tests |
 | Linux preview | CUDA 12.8 sm_86 binaries built. The CPU smoke test used a driver stub. The package excludes it. GPU generation remains unverified |
-| 710 GB experiment | The [CPU pilot](pro/README.md) reduced reconstruction error on 10 of 12 held-out matrices. No complete checkpoint or task score exists |
+| 446 and 710 GB candidates | [Per-expert results and regressions](pro/README.md). Neither candidate has a complete checkpoint or a task score |
 
 The CUDA path keeps routed experts in host RAM and streams selected records to VRAM. Please include host memory and PCIe details with results. We still need measurements for 512 GB fit, multi-GPU use, longer contexts, end-to-end speed and live tool calls.
 

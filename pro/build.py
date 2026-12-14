@@ -10,6 +10,12 @@ import re
 import struct
 import subprocess
 import tempfile
+from typing import NamedTuple
+
+if __package__:
+    from .profiles import choose, PROFILES
+else:
+    from profiles import choose, PROFILES
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "80aff651e9b2d2f5b9f70f92a0a7a77054418e16"
@@ -28,12 +34,84 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def index(proj):
+class Layout(NamedTuple):
+    path: Path
+    offsets: list
+    records: list
+    published_index: bytes
+
+    def header(self, proj):
+        result = index(proj,self.sizes)
+        # Preserve shape, flags, rate and hidden-unit masks on copied records.
+        for i,a in enumerate(self.records):
+            if a.base:
+                continue
+            start = 64+32*i+12
+            mask = 64+32*COUNT+384*i
+            result[start:start+20] = self.published_index[start:start+20]
+            result[mask:mask+384] = self.published_index[mask:mask+384]
+        return result
+
+    @property
+    def sizes(self):
+        return [r.size for r in self.records]
+
+
+def layouts(parts, profile):
+    """Read the original bank indexes. Bind decisions to the exact published layout."""
+    require(parts is not None, "provide --parts with --profile")
+    result = {}
+    widths = {}
+    hashes = hashlib.sha256()
+    retained = {}
+    for i,(size,_,name) in enumerate(SHARDS,1):
+        path = parts/name
+        require(path.stat().st_size==int(size), "unexpected shard length")
+        head, rows = directory(path,i)
+        with path.open("rb") as f:
+            for off,tensor,dim,_ in rows:
+                match = PATTERN.fullmatch(tensor)
+                if not match:
+                    continue
+                require(tensor not in result,"duplicate bank")
+                layer,proj = match.groups()
+                base = len(head)+off
+                f.seek(base)
+                data = f.read(HEADER)
+                hashes.update(tensor.encode())
+                hashes.update(struct.pack("<IQ",i,base))
+                hashes.update(data)
+                end, = struct.unpack_from("<Q",head,dim)
+                offsets,records = [],[]
+                cursor = HEADER
+                for expert in range(COUNT):
+                    pos,n,m,d = struct.unpack_from("<QIII",data,64+32*expert)
+                    w,k = (d,m) if proj=="down" else (m,d)
+                    require(pos==cursor and k==3584 and widths.setdefault((layer,expert),w)==w,
+                            "inconsistent bank records")
+                    cursor += n
+                    offsets.append(base+pos)
+                    allocation = choose(profile,proj,w,n)
+                    require(retained.setdefault((layer,expert),not allocation.base)==(not allocation.base),
+                            "cannot mix copied and restored projections")
+                    records.append(allocation)
+                require(cursor==end,"bad bank extent")
+                result[tensor] = Layout(path,offsets,records,data)
+    require(hashes.hexdigest()=="431c0f18434e71ea791f8788172dca57c78d0a7a6a7e8c0804a0d3a7191cf3cc","expected pinned Fairforth bank indexes")
+    return result
+
+
+def index(proj, sizes=None):
     _, m, d, size = PROJ[proj]
+    if sizes is None:
+        sizes = [size]*COUNT
+    require(len(sizes)==COUNT and all(n>0 and n%64==0 for n in sizes),"invalid record sizes")
     data = bytearray(HEADER)
-    struct.pack_into("<4s5I2Q2IQ",data,0,b"F5VB",1,COUNT,m,d,64,HEADER,COUNT*size,0,96,64+32*COUNT)
-    for i in range(COUNT):
-        struct.pack_into("<QIII",data,64+32*i,HEADER+size*i,size,m,d)
+    struct.pack_into("<4s5I2Q2IQ",data,0,b"F5VB",1,COUNT,m,d,64,HEADER,sum(sizes),0,96,64+32*COUNT)
+    cursor = HEADER
+    for i,n in enumerate(sizes):
+        struct.pack_into("<QIII",data,64+32*i,cursor,n,m,d)
+        cursor += n
     data[64+32*COUNT:] = b'\xff'*(HEADER-64-32*COUNT)
     return data
 
@@ -68,13 +146,17 @@ def save_json(path, info):
     os.replace(stage, path)
 
 
-def bank(folder, dest, layer, proj, encoder):
+def bank(folder, dest, layer, proj, encoder, profile=None, layout=None):
     src = folder/f"model-{layer+1:05d}-of-000096.safetensors"
     name = f"blk.{layer}.ffn_{proj}_exps.f5vb"
     dest.mkdir(exist_ok=True, parents=True)
     path = dest/name
-    size = PROJ[proj][3]
+    require(bool(profile)==bool(layout), "missing layout or profile")
+    sizes = layout.sizes if layout else [PROJ[proj][3]]*COUNT
+    header = layout.header(proj) if layout else index(proj,sizes)
     info = {"bank":name, "source_revision":SOURCE, "source_sha256":digest(src), "encoder_sha256":digest(encoder)}
+    if profile:
+        info.update(profile=profile, index_sha256=hashlib.sha256(header).hexdigest())
     require(info["source_sha256"]==SOURCE_HASHES[src.name], "source shard does not match pinned revision")
     manifest = dest/(name+".json")
     if manifest.exists():
@@ -92,27 +174,36 @@ def bank(folder, dest, layer, proj, encoder):
         require(job.exists(),"missing partial bank")
     else:
         with job.open("xb") as f:
-            f.write(index(proj))
+            f.write(header)
         progress = dict(inputs=info, complete=0, prefix=digest(job))
         save_json(checkpoint,progress)
     with src.open("rb") as f, job.open("r+b") as output, tempfile.TemporaryDirectory() as tmp:
         n = int.from_bytes(f.read(8),"little")
         require(0<n<64<<20, "invalid header size")
         meta = json.loads(f.read(n))
-        require(output.read(HEADER)==index(proj),"bad bank index")
+        require(output.read(HEADER)==header,"bad bank index")
         start = progress["complete"]
-        require(0<=start<=COUNT and HEADER+start*size<=job.stat().st_size, "unexpected partial file")
-        prefix=hashlib.sha256(index(proj))
-        for _ in range(start):
+        require(0<=start<=COUNT and HEADER+sum(sizes[:start])<=job.stat().st_size, "unexpected partial file")
+        prefix=hashlib.sha256(header)
+        for size in sizes[:start]:
             prefix.update(output.read(size))
         require(prefix.hexdigest()==progress["prefix"], "corrupt checkpoint data")
         output.truncate()
         raw = Path(tmp)/"source"
         record = Path(tmp)/"record"
         for i in range(start,COUNT):
-            raw.write_bytes(read_matrix(f,meta,n+8,layer,i,proj))
-            subprocess.run([str(encoder.resolve()),proj,str(raw),str(record)],check=True,stdout=subprocess.DEVNULL)
-            result = record.read_bytes()
+            size = sizes[i]
+            allocation = layout.records[i] if layout else None
+            if allocation and not allocation.base:
+                with layout.path.open("rb") as published:
+                    published.seek(layout.offsets[i])
+                    result = published.read(size)
+            else:
+                raw.write_bytes(read_matrix(f,meta,n+8,layer,i,proj))
+                args = allocation.flags() if allocation else []
+                subprocess.run([str(encoder.resolve()),proj,str(raw),str(record),*args],
+                               check=True,stdout=subprocess.DEVNULL)
+                result = record.read_bytes()
             require(len(result)==size and result[:4]==b"F5T1","unexpected encoder output")
             output.write(result)
             prefix.update(result)
@@ -185,11 +276,13 @@ def replace_header(path, part, ledger):
     return head,writes
 
 
-def plan(parts):
+def plan(parts, layouts_by_name=None):
     ledger={}
     for layer in range(1,93):
         for proj,(_,m,d,size) in PROJ.items():
-            ledger[f"blk.{layer}.ffn_{proj}_exps.f5vb"]=dict(bytes=HEADER+COUNT*size,nominal=[m,d],sha256="0"*64,slots=COUNT)
+            name = f"blk.{layer}.ffn_{proj}_exps.f5vb"
+            payload = sum(layouts_by_name[name].sizes) if layouts_by_name else COUNT*size
+            ledger[name]=dict(bytes=HEADER+payload,nominal=[m,d],sha256="0"*64,slots=COUNT)
     seen=set()
     total=0
     for i,(size,_,name) in enumerate(SHARDS,1):
@@ -205,8 +298,10 @@ def plan(parts):
     return ledger
 
 
-def assemble(parts, banks, dest):
-    ledger=plan(parts)
+def assemble(parts, banks, dest, profile=None):
+    mapping = layouts(parts,profile) if profile else {}
+    ledger=plan(parts,mapping)
+    prefix = f"Fairforth-K31-{profile}-candidate" if profile else DEST
     require(not dest.exists(),"choose a new output directory")
     encoders=set()
     for name,v in ledger.items():
@@ -215,6 +310,13 @@ def assemble(parts, banks, dest):
         layer=int(PATTERN.fullmatch(name)[1])
         require(info["source_sha256"]==SOURCE_HASHES[f"model-{layer+1:05d}-of-000096.safetensors"],"wrong source checksum")
         require(info["bank"]==name, "bank identity mismatch")
+        require(info.get("profile")==profile, "mixed profiles")
+        if profile:
+            proj = PATTERN.fullmatch(name)[2]
+            header = mapping[name].header(proj)
+            with (banks/name).open("rb") as f:
+                require(f.read(HEADER)==header and info["index_sha256"]==hashlib.sha256(header).hexdigest(),
+                        "bank layout mismatch")
         encoders.add(info["encoder_sha256"])
         v["sha256"]=info["sha256"]
     require(len(encoders)==1,"do not mix encoders")
@@ -224,7 +326,7 @@ def assemble(parts, banks, dest):
     with (dest/"SHA256SUMS.partial").open("x") as sums:
         for i,(_,_,name) in enumerate(SHARDS,1):
             head,writes=replace_header(parts/name,i,ledger)
-            out=dest/f"{DEST}-{i:05d}-of-00011.gguf"
+            out=dest/f"{prefix}-{i:05d}-of-00011.gguf"
             tmp=out.with_suffix(".partial")
             with tmp.open("xb") as f, (parts/name).open("rb") as source:
                 f.write(head)
@@ -233,6 +335,17 @@ def assemble(parts, banks, dest):
                     reader=(banks/tensor).open("rb") if is_bank else source
                     try:
                         reader.seek(0 if is_bank else off)
+                        if is_bank and profile=="446":
+                            # Verify even resumed banks against the hash-checked original shards.
+                            layout = mapping[tensor]
+                            bank_header = reader.read(HEADER)
+                            for j,a in enumerate(layout.records):
+                                if not a.base:
+                                    source.seek(layout.offsets[j])
+                                    loc, = struct.unpack_from("<Q",bank_header,64+32*j)
+                                    reader.seek(loc)
+                                    require(reader.read(a.size)==source.read(a.size),"copied record mismatch")
+                            reader.seek(0)
                         h=hashlib.sha256()
                         while length:
                             chunk=reader.read(min(length,8<<20))
@@ -257,19 +370,32 @@ if __name__=="__main__":
     for mode in ("plan","assemble"):
         cmd=sub.add_parser(mode)
         cmd.add_argument("parts",type=Path)
+        cmd.add_argument("--profile",choices=PROFILES)
         if mode=="assemble":
             cmd.add_argument("banks",type=Path)
             cmd.add_argument("output",type=Path)
-    cmd=sub.add_parser("bank")
-    cmd.add_argument("source",type=Path)
-    cmd.add_argument("banks",type=Path)
-    cmd.add_argument("encoder",type=Path)
-    cmd.add_argument("layer",type=int,choices=range(1,93))
-    cmd.add_argument("projection",choices=PROJ)
+    for mode in ("bank","all"):
+        cmd=sub.add_parser(mode)
+        cmd.add_argument("source",type=Path)
+        cmd.add_argument("banks",type=Path)
+        cmd.add_argument("encoder",type=Path)
+        cmd.add_argument("--profile",choices=PROFILES,required=mode=="all")
+        cmd.add_argument("--parts",type=Path,required=mode=="all")
+        if mode=="bank":
+            cmd.add_argument("layer",type=int,choices=range(1,93))
+            cmd.add_argument("projection",choices=PROJ)
     a=parser.parse_args()
-    if a.mode=="plan":
-        plan(a.parts)
-    elif a.mode=="bank":
-        bank(a.source,a.banks,a.layer,a.projection,a.encoder)
+    if a.mode=="assemble":
+        assemble(a.parts,a.banks,a.output,a.profile)
     else:
-        assemble(a.parts,a.banks,a.output)
+        mapping=layouts(a.parts,a.profile) if a.profile else {}
+        if a.mode=="plan":
+            plan(a.parts,mapping)
+        elif a.mode=="bank":
+            name=f"blk.{a.layer}.ffn_{a.projection}_exps.f5vb"
+            bank(a.source,a.banks,a.layer,a.projection,a.encoder,a.profile,mapping.get(name))
+        else:
+            plan(a.parts,mapping)
+            for name,layout in mapping.items():
+                layer,proj=PATTERN.fullmatch(name).groups()
+                bank(a.source,a.banks,int(layer),proj,a.encoder,a.profile,layout)

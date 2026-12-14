@@ -2,6 +2,29 @@
 
 **Apple Silicon owners** can test the [14.7 MB sample](tests/mac/README.md) before downloading any complete shard. The server tests below require the full model. The automated runner starts its own server.
 
+## Compare local checkpoints
+
+Use the latest repository scripts with the patched server. The original preview archive predates `paired.py`. Provide the first file of each complete, verified split or a merged file. Run `./run.sh --verify weights` for the published parts and check the generated SHA256SUMS for each candidate. Replace the example paths below with real files. Only the original 446 is available for download.
+
+```bash
+python3 paired.py reports/pair --server bin/llama-server \
+  --model published=weights/Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf \
+  --model candidate710=out710/Fairforth-K31-710-candidate-00001-of-00011.gguf \
+  --ctx 4096 --tests speed tools gsm8k --dataset test.jsonl --count 20
+```
+
+Use the pinned GSM8K file below or omit `gsm8k` until it is available. Add a third `--model LABEL=FILE` to include another checkpoint. The first label is the reference. The runner starts one server at a time with matched flags and saves per-model results plus `comparison.json`. It leaves the comparison incomplete on failure. Change the output directory for each trial. Repeat with the order reversed to check for cache effects. Use `--ctx 32768 --tests context` and then 65536 for retrieval. Cross-quantization differences in generated IDs are expected.
+
+### Check CUDA prefetch on the published model
+
+```bash
+python3 paired.py reports/prefetch --server bin/llama-server \
+  --model published=weights/Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf \
+  --prefetch-check --ctx 4096
+```
+
+This opt-in experiment loads the same model four times. It tries the default router threshold 0.5, prefetch disabled, threshold 0.1 and the default again. Lower thresholds may increase useless transfers. Check `complete`, `pool_observed`, `all_parity_pass` and the per-session pool counters. Missing counters make the tuning result inconclusive. Compare all speed trials with both default runs and repeat any improvement. Do not select a faster setting that changes outputs or fails a pool check. Standard launches keep their original defaults.
+
 ## Before downloading
 
 Open [planner.html](planner.html) in your browser for the offline calculator and a feedback template. For the command line, use Python 3.9 or newer. Use installed GiB, effective host-to-GPU GB/s, the assumed fraction of routed bytes missing from VRAM and network megabits per second.

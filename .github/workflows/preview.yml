@@ -30,7 +30,7 @@ jobs:
           bin=$(echo .mac/*/build/bin)
           mkdir -p mac-preview/tests/mac mac-preview/licenses
           cp -R "$bin" mac-preview/bin
-          cp test-mac.sh TESTING.md field_test.py trial.py compare.py k31-engine.patch planner.html mac-preview/
+          cp test-mac.sh TESTING.md field_test.py trial.py paired.py compare.py VALIDATE.md k31-engine.patch planner.html mac-preview/
           cp tests/mac/{samples.sh,decode.metal,README.md} mac-preview/tests/mac/
           cp LICENSE mac-preview/licenses/Fairforth-MIT
           cp .mac/*/LICENSE mac-preview/licenses/llama.cpp-MIT

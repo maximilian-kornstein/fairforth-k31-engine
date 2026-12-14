@@ -6,6 +6,7 @@
 #include <iostream>
 #include <numeric>
 #include <random>
+#include <string>
 
 using namespace f5vb_bank;
 using Bytes = std::vector<uint8_t>;
@@ -89,9 +90,79 @@ static Floats transform(const Bytes &src, unsigned m, unsigned d, Bytes &out, co
     return result;
 }
 
+// Structure-of-arrays layout avoids gather instructions in the state loop.
+// Keep the reference path above for bit-for-bit reproduction of the first pilot.
+struct Encoded {
+    std::vector<uint16_t> states;
+    float scale = 0;
+    double error = 0;
+};
+alignas(64) static float lanes[7][4][1024];
+
+template<int V, int B>
+static Encoded evaluate(const float *x, int m, unsigned cls, float rms, std::vector<uint16_t> &back) {
+    constexpr int N = 1024 >> B;
+    alignas(64) float cost[1024] = {}, best[N];
+    auto &lut = lanes[cls];
+    const int steps=m/V;
+    for(int i=0;i<steps;++i) {
+        auto *prev=back.data()+i*N;
+        for(int j=0;j<N;++j) {best[j]=cost[j]; prev[j]=j;}
+        for(int t=N;t<1024;t+=N) {
+            #pragma omp simd
+            for(int j=0;j<N;++j) {
+                const float candidate=cost[t+j];
+                if(candidate<best[j]) {best[j]=candidate; prev[j]=uint16_t(t+j);}
+            }
+        }
+        float z[V];
+        for(int a=0;a<V;++a) z[a]=x[i*V+a]/rms;
+        for(int j=0;j<N;++j) {
+            const float prefix=best[j];
+            #pragma omp simd
+            for(int k=0;k<(1<<B);++k) {
+                const int s=(j<<B)+k;
+                float err=0;
+                for(int a=0;a<V;++a) {
+                    const float diff=z[a]-lut[a][s];
+                    err+=diff*diff;
+                }
+                cost[s]=prefix+err;
+            }
+        }
+    }
+    Encoded fit;
+    fit.states.resize(steps);
+    int state=std::min_element(cost,cost+1024)-cost;
+    for(int i=steps-1;i>=0;--i) {
+        fit.states[i]=state;
+        state=back[i*N+(state>>B)];
+    }
+    double xy=0, yy=0;
+    for(int i=0;i<steps;i++) for(int a=0;a<V;++a) {
+        const double y=lut[a][fit.states[i]];
+        xy+=x[i*V+a]*y; yy+=y*y;
+    }
+    fit.scale=yy ? float(xy/yy) : 0.f;
+    // Omit ||x||^2 as we only compare fits for the same column.
+    fit.error=fit.scale*(yy*fit.scale-2*xy);
+    return fit;
+}
+
+static Encoded fit_column(const float *x, unsigned m, unsigned cls, float rms, std::vector<uint16_t> &back) {
+    switch(cls) {
+        case 1: return evaluate<4,2>(x,m,cls,rms,back);
+        case 2: return evaluate<4,4>(x,m,cls,rms,back);
+        case 3: return evaluate<4,6>(x,m,cls,rms,back);
+        case 4: return evaluate<2,4>(x,m,cls,rms,back);
+        case 5: return evaluate<2,5>(x,m,cls,rms,back);
+        default: throw std::runtime_error("unsupported class");
+    }
+}
+
 int main(int argc,char **argv) try {
-    if(argc!=4 || (std::string(argv[1])!="gate" && std::string(argv[1])!="up" && std::string(argv[1])!="down"))
-        throw std::runtime_error("usage: encode gate|up|down source.bin output.f5t");
+    if((argc!=4 && argc!=6) || (std::string(argv[1])!="gate" && std::string(argv[1])!="up" && std::string(argv[1])!="down"))
+        throw std::runtime_error("usage: encode gate|up|down source.bin output.f5t [low_class high_columns]");
     const bool down=std::string(argv[1])=="down";
     const unsigned m=down?3584:3072, d=down?3072:3584;
     Bytes src(m*d/2+m*d/32),out(64);
@@ -101,9 +172,16 @@ int main(int argc,char **argv) try {
         _Float16 f;
         memcpy(&f,&tvm10_table_half[i],2); tables[i]=float(f);
     }
+    const bool adaptive=argc==6;
+    const unsigned first=adaptive?std::stoul(argv[4]):(down?4:3);
+    const unsigned high=adaptive?std::stoul(argv[5]):(down?1014:2079);
+    if(first<1 || first>4 || high>=d) throw std::runtime_error("invalid allocation");
+    for(int cls=1;cls<=5;++cls) for(int a=0;a<TVM10_V[cls];++a)
+        for(int i=0;i<1024;++i)
+            lanes[cls][a][i]=tables[TVM10_OFF[cls]+i*TVM10_V[cls]+a];
     RecHdr h{};
     memcpy(h.magic,"F5T1",4);
-    h.version=3; h.m=m; h.d=d; h.L=10; h.block=m; h.nsec=2; h.flags=1|64|128;
+    h.version=3; h.m=m; h.d=d; h.L=10; h.block=m; h.nsec=high?2:1; h.flags=1|64|128;
     h.off_signs=allocate(out,d/8); h.off_mix=allocate(out,49*4);
     h.off_sec=allocate(out,64); h.off_scale=allocate(out,d*4);
     Floats x=transform(src,m,d,out,h);
@@ -113,13 +191,29 @@ int main(int argc,char **argv) try {
     for(unsigned c=0;c<d;c++) for(unsigned r=0;r<m;r++) {
         double v=x[c*m+r]; energy[c]+=v*v;
     }
-    std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b){return energy[a]<energy[b];});
-    // Gate/up use classes 3 and 4, down uses 4 and 5. Assign extra precision to down.
-    const unsigned low=down ? 2058 : 1505;
+    // Upgrade the columns with the largest measured drop in squared error.
+    const unsigned low=d-high;
+    std::vector<std::array<Encoded,2>> fits(adaptive?d:0);
+    if(adaptive) {
+        #pragma omp parallel
+        {
+            std::vector<uint16_t> back(m*64);
+            #pragma omp for
+            for(unsigned c=0;c<d;++c) {
+                float rms=energy[c]?float(std::sqrt(energy[c]/m)):1;
+                for(unsigned n=0;n<h.nsec;++n)
+                    fits[c][n]=fit_column(x.data()+c*m,m,first+n,rms,back);
+            }
+        }
+        auto benefit=[&](unsigned c){return fits[c][0].error-fits[c][1].error;};
+        if(high) std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b){return benefit(a)<benefit(b);});
+    } else {
+        std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b){return energy[a]<energy[b];});
+    }
     std::sort(order.begin(),order.begin()+low); std::sort(order.begin()+low,order.end());
     double sse=0;
-    for(unsigned n=0;n<2;n++) {
-        const unsigned cls=(down?4:3)+n,v=TVM10_V[cls],b=TVM10_B[cls],k=n?d-low:low;
+    for(unsigned n=0;n<h.nsec;n++) {
+        const unsigned cls=first+n,v=TVM10_V[cls],b=TVM10_B[cls],k=n?d-low:low;
         const auto *table=tables+TVM10_OFF[cls];
         RecSec s{cls,v,b,k,0,0,0,0};
         s.off_cols=allocate(out,4*k);
@@ -135,12 +229,18 @@ int main(int argc,char **argv) try {
             for(unsigned j=0;j<k;j++) {
                 unsigned c=order[(n?low:0)+j];
                 memcpy(out.data()+s.off_cols+4*j,&c,4);
-                float rms=energy[c]?float(std::sqrt(energy[c]/m)):1;
-                for(unsigned r=0;r<m;r++) col[r]=x[c*m+r]/rms;
-                float gain=cls==3 ? trellis<4,6>(col.data(),m,table,states.data(),back)
-                          :cls==4 ? trellis<2,4>(col.data(),m,table,states.data(),back)
-                                  : trellis<2,5>(col.data(),m,table,states.data(),back);
-                float scale=rms*gain;
+                float scale;
+                if(adaptive) {
+                    states=std::move(fits[c][n].states);
+                    scale=fits[c][n].scale;
+                } else {
+                    float rms=energy[c]?float(std::sqrt(energy[c]/m)):1;
+                    for(unsigned r=0;r<m;r++) col[r]=x[c*m+r]/rms;
+                    float gain=cls==3 ? trellis<4,6>(col.data(),m,table,states.data(),back)
+                              :cls==4 ? trellis<2,4>(col.data(),m,table,states.data(),back)
+                                      : trellis<2,5>(col.data(),m,table,states.data(),back);
+                    scale=rms*gain;
+                }
                 memcpy(out.data()+h.off_scale+c*4,&scale,4);
                 seeds[j]=states[0]>>b;
                 for(unsigned p=0;p<m/(32*v);p++) {
