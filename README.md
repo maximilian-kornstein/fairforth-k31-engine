@@ -6,19 +6,21 @@ Run [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), a 446 
 
 **The weights are unchanged.** This preview adds an Apple Silicon test, prebuilt Linux tools, a Docker build and direct loading of the published shards. Save the planner as an HTML file and open it locally to estimate disk, memory and transfer time.
 
-## Try Apple Silicon with 14.7 MB of model data
+## Apple Silicon · try six records with 14.7 MB of model data
 
-Use a native arm64 terminal with Xcode Command Line Tools. The standalone check fetches six records from the published checkpoint, verifies their hashes and compares the Metal decoder with a CPU reference. You can run it without the full model or a 512 GB Mac.
+[Download the arm64 preview](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/macos-arm64-compile-only.tar.gz) · [SHA-256](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/macos-arm64-compile-only.tar.gz.sha256) · [Source build](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/main/tests/mac/README.md)
+
+On an Apple Silicon Mac with **macOS 15 or later**, download the archive and checksum into the same folder. Open Terminal in that folder and run the three commands below. No compiler or full model download is needed.
 
 ```bash
-git clone --depth 1 --branch engine-preview-1 https://github.com/maximilian-kornstein/fairforth-k31-engine.git
-cd fairforth-k31-engine
-./tests/mac/check.sh
+shasum -a 256 -c macos-arm64-compile-only.tar.gz.sha256 &&
+tar -xzf macos-arm64-compile-only.tar.gz &&
+cd mac-preview && ./test-mac.sh
 ```
 
-If it passes and you have CMake, run `./build-mac.sh` for nine additional matrix comparisons in the engine. [Report the result](https://github.com/maximilian-kornstein/fairforth-k31-engine/issues/new) with your chip, unified memory, macOS version, command and first error or comparison results. [Mac test guide](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/engine-preview-1/tests/mac/README.md)
+The test downloads six verified expert records, compares the Metal decoder with a CPU reference and checks nine matrix products. [Report your result](https://github.com/maximilian-kornstein/fairforth-k31-engine/issues/new) with your chip, unified memory, macOS version and the nine `Metal tokens` lines or first error. Remove private paths.
 
-**Metal is experimental.** We have verified the host arithmetic on Linux. Apple hardware validation, full-model generation and speed measurements are still open. Please start with the sample before considering the 446 GB download.
+**Experimental.** The [macOS build](https://github.com/maximilian-kornstein/fairforth-k31-engine/actions/runs/49354987606/job/151886329889) passed compilation and the server’s `--version` check. Metal execution, full-model inference and speed still need hardware tests. The build has no Apple notarization. If macOS blocks it, use the source instructions.
 
 ## Linux quickstart for an A40
 
@@ -71,7 +73,7 @@ Use a 32 GB V100 and a driver with Volta support. CUDA 13 dropped this architect
 
 ## Apple Silicon full-model experiment
 
-For developers who already have the joined file or all 11 verified parts, start with a single slot, short context and small batches. Run this only after all nine Metal comparisons pass. Use the binary directory printed by the build. Metal must have roughly 419.5 GiB of free working set for the loader check alone. Installed RAM and available Metal memory differ. Leave system memory settings unchanged and stop on memory pressure or sustained swap growth.
+For developers who already have the joined file or all 11 verified parts, start with a single slot, short context and small batches. Run this only after all nine Metal comparisons pass. From the extracted mac-preview directory, use `./bin/llama-server` in place of the source build path below. Metal must have roughly 419.5 GiB of free working set for the loader check alone. Installed RAM and available Metal memory differ. Leave system memory settings unchanged and stop on memory pressure or sustained swap growth.
 
 ```bash
 key=$(shasum -a 256 k31-engine.patch | cut -c1-12)
@@ -87,6 +89,7 @@ For the experimental direct path, replace `k31.gguf` with the path to `Kimi-K3.1
 | Original merged model | A40 inference at 16,384 context on a 2 TB host |
 | Published parts | CPU loader read the indexes and masks up to a deliberately limited host allocation |
 | Split versus merged | A small control model matched all 48 generated IDs and ranked top-five log probabilities on CPU. Fairforth parity is still open |
+| Apple Silicon preview | Built for macOS 15 arm64. The server version check passed. Metal products and generation need volunteer tests |
 | Linux preview | CUDA 12.8 sm_86 binaries built. The CPU smoke test used a driver stub. The package excludes it. GPU generation remains unverified |
 | 710 GB experiment | The [CPU pilot](pro/README.md) reduced reconstruction error on 10 of 12 held-out matrices. No complete checkpoint or task score exists |
 

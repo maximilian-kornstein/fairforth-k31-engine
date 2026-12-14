@@ -1,6 +1,18 @@
 # Test Apple Silicon without the 446 GB download
 
-Use an arm64 terminal, current Xcode Command Line Tools, Git and CMake. Run from the engine folder.
+For the [prebuilt macOS 15 arm64 package](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1), verify the checksum, extract it, enter `mac-preview` and run `./test-mac.sh`. It does not need a compiler.
+
+## Build the tests from source
+
+Use a native arm64 terminal with Xcode Command Line Tools. The standalone check only requires Git and the compiler. For all nine engine comparisons, install CMake as well.
+
+```bash
+git clone --depth 1 --branch engine-preview-1 https://github.com/maximilian-kornstein/fairforth-k31-engine.git
+cd fairforth-k31-engine
+./tests/mac/check.sh
+```
+
+Run `./build-mac.sh` from the same directory to compile the full engine and compare its matrix products. The test reuses any previously verified records.
 
 | Command | What it exercises |
 |---|---|
