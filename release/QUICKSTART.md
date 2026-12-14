@@ -26,6 +26,10 @@ The optional full hash pass reads 446 GB. Use `./run.sh --check weights` for a s
 
 ## Docker
 
+**Prebuilt image.** Download the [image](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-Docker-sm86.tar.gz) and [checksum](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-Docker-sm86.tar.gz.sha256). Run `sha256sum -c Fairforth-Docker-sm86.tar.gz.sha256 && docker load -i Fairforth-Docker-sm86.tar.gz`, then use just the `docker run` line below from the parent of your weights directory. The saved image includes CUDA user libraries.
+
+### Optional local build
+
 Requires NVIDIA Container Toolkit. Build from the extracted binary kit after running `./release/fetch-runtime.sh`, even if the host already has cuBLAS. This packages the binaries without compiling them. The image runs as UID 65534. Use a host UID with access to the weights and GPU if necessary. Mount all parts read-only. Keep the port bound to localhost.
 
 ```bash

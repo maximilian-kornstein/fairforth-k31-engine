@@ -2,7 +2,7 @@
 
 Run [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), a 446 GB compression of Moonshot AI’s Kimi K3.1 Pro. This patch adds a decoder for the custom TVM10 expert records that stock llama.cpp, Ollama and LM Studio cannot load.
 
-[Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://raw.githubusercontent.com/maximilian-kornstein/fairforth-k31-engine/engine-preview-1/planner.html) · [Benchmarks and feedback](TESTING.md) · [710 GB research](pro/README.md)
+[Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-planner.html) · [Benchmarks and feedback](TESTING.md) · [710 GB research](pro/README.md)
 
 **The weights are unchanged.** This preview adds an Apple Silicon test, prebuilt Linux tools, a Docker build and direct loading of the published shards. Save the planner as an HTML file and open it locally to estimate disk, memory and transfer time.
 
@@ -22,9 +22,11 @@ If it passes and you have CMake, run `./build-mac.sh` for nine additional matrix
 
 ## Linux quickstart for an A40
 
-[Download the prebuilt Linux x86-64 package](https://raw.githubusercontent.com/maximilian-kornstein/fairforth-k31-engine/625906028044586317ddcd3da6eb206ac9ff5a97/Fairforth-sm86.tar.gz) and its [SHA-256 checksum](https://raw.githubusercontent.com/maximilian-kornstein/fairforth-k31-engine/625906028044586317ddcd3da6eb206ac9ff5a97/Fairforth-sm86.tar.gz.sha256). Use an sm_86 GPU, a CUDA 12.8 compatible driver, the Hugging Face CLI and ample host RAM. The original joined-file run used an A40, about 28 GB of VRAM and a 2 TB host. **512 GB is an unverified target.** See [requirements and Docker instructions](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/engine-preview-1/release/QUICKSTART.md).
+[Linux x86-64 binaries](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-sm86.tar.gz) · [SHA-256](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-sm86.tar.gz.sha256) · [Prebuilt Docker image](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-Docker-sm86.tar.gz) · [Docker instructions](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1)
 
-From the folder containing both downloads, run the following. The first line installs CUDA user libraries from NVIDIA into the extracted folder. Skip the final `./release/fetch-runtime.sh` step if CUDA 12.8 and cuBLAS are already installed.
+The original merged-file run used an A40, about 28 GB of VRAM and a 2 TB host. **512 GB remains unverified.** For native Linux, see the [sm_86 requirements](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/main/release/QUICKSTART.md). Install the Hugging Face CLI and use a CUDA 12.8 compatible driver.
+
+Run from the directory containing the Linux binaries archive and checksum. The helper downloads CUDA libraries from NVIDIA. Omit `&& ./release/fetch-runtime.sh` if CUDA 12.8 and cuBLAS are installed.
 
 ```bash
 sha256sum -c Fairforth-sm86.tar.gz.sha256 && tar -xzf Fairforth-sm86.tar.gz && cd Fairforth-sm86 && sha256sum -c SHA256SUMS && ./release/fetch-runtime.sh
