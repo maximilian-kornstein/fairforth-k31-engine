@@ -60,22 +60,25 @@ def request(port, route, body):
         conn.close()
 
 
-def speed(post, trials):
-    tokens = post("/tokenize", {"content": " Measure prompt processing and generation."*256,
-                                "add_special": True})["tokens"][:512]
-    if len(tokens) != 512:
+def speed(post, trials, prompt_tokens=512):
+    tokens = post("/tokenize", {"content": " Measure prompt processing and generation."*(prompt_tokens//2),
+                                "add_special": True})["tokens"][:prompt_tokens]
+    if len(tokens) != prompt_tokens:
         raise ValueError("short prompt")
     samples = []
     for _ in range(trials):
         out = post("/completion", dict(prompt=tokens, n_predict=128, temperature=0,
-                                      ignore_eos=True, cache_prompt=False, seed=42))
+                                      ignore_eos=True, cache_prompt=False, seed=42, return_tokens=True))
         t = out["timings"]
-        if (out["truncated"] or t["prompt_n"] != 512 or t["predicted_n"] != 128 or t["cache_n"]
+        if (out["truncated"] or t["prompt_n"] != prompt_tokens or t["predicted_n"] != 128 or t["cache_n"]
                 or not all(math.isfinite(t[k]) and t[k] > 0 for k in
                            ("prompt_per_second", "predicted_per_second"))):
             raise ValueError("invalid, cached, short or truncated speed sample")
-        samples.append(t)
-    return dict(trials=samples,
+        if len(out["tokens"]) != 128:
+            raise ValueError("short generation")
+        samples.append(dict(t, generation_sha256=hashlib.sha256(json.dumps(out["tokens"]).encode()).hexdigest()))
+    return dict(trials=samples, prompt_tokens=prompt_tokens,
+                prompt_sha256=hashlib.sha256(json.dumps(tokens).encode()).hexdigest(),
                 median_prompt_tps=statistics.median(t["prompt_per_second"] for t in samples),
                 median_generation_tps=statistics.median(t["predicted_per_second"] for t in samples))
 
@@ -208,6 +211,7 @@ def main():
     p.add_argument("--link-gbs", type=positive, default=24, help="effective PCIe GB/s")
     p.add_argument("--miss", type=positive, default=1, help="fraction of routed bytes transferred")
     p.add_argument("--mbps", type=positive, default=1000)
+    p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)
     p.add_argument("--trials", type=int, default=3)
     p.add_argument("--ctx", type=int, choices=[4096, 16384, 32768, 65536], default=16384)
     p.add_argument("--model", default="local", help="Server model ID for chat requests and report label")
@@ -230,7 +234,7 @@ def main():
         if a.mode == "parity":
             report.update(parity(post))
         elif a.mode == "speed":
-            report.update(speed(post, a.trials))
+            report.update(speed(post, a.trials, a.prompt_tokens))
         elif a.mode == "gsm8k":
             report.update(gsm(post, a.dataset, a.count))
         elif a.mode == "tools":

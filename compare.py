@@ -50,6 +50,8 @@ def compare(a, b):
             raise ValueError("different contexts or missing probes")
         return {k:[sum(p[k] for p in r["probes"]) for r in (a,b)] for k in ("exact_first_line","contained")}
     if mode == "speed":
+        if a.get("prompt_tokens",512)!=b.get("prompt_tokens",512) or a.get("prompt_sha256")!=b.get("prompt_sha256"):
+            raise ValueError("different speed prompts")
         return {k:[a[k], b[k]] for k in ("median_prompt_tps","median_generation_tps")}
     raise ValueError("unknown mode")
 

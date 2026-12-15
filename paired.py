@@ -56,8 +56,10 @@ def run(args):
         dest = args.output/label
         cmd = [sys.executable,ROOT/"trial.py",dest,path,"--server",server,"--model",label,
                "--rig",args.rig,"--dataset",args.dataset,"--tests",*args.tests]
-        for k in ("ctx","port","threads","gpu_layers","batch","count","load_timeout"):
+        for k in ("ctx","port","threads","gpu_layers","batch","count","load_timeout","prompt_tokens"):
             cmd.extend(["--"+k.replace("_","-"),str(getattr(args,k))])
+        if getattr(args,"ubatch",None) is not None:
+            cmd.extend(["--ubatch",str(args.ubatch)])
         subprocess.run(cmd,env=env,check=True)
         if not json.loads((dest/"session.json").read_text())["complete"]:
             raise ValueError(f"incomplete session for {label}")
@@ -96,6 +98,8 @@ if __name__=="__main__":
     p.add_argument("--port",type=int,default=18080)
     p.add_argument("--threads",type=int,default=0)
     p.add_argument("--gpu-layers",type=int,default=99)
+    p.add_argument("--ubatch",type=int,help="physical microbatch, defaults to --batch")
+    p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)
     p.add_argument("--batch",type=int,default=128)
     p.add_argument("--count",type=int,default=20)
     p.add_argument("--load-timeout",type=int,default=3600)

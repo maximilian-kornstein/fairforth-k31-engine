@@ -5,6 +5,9 @@
 #include <fstream>
 #include <iostream>
 #include <numeric>
+#if defined(__AVX512F__) && !defined(FAIRFORTH_REFERENCE)
+#include <immintrin.h>
+#endif
 #include <random>
 #include <string>
 
@@ -107,7 +110,7 @@ static Encoded evaluate(const float *x, int m, unsigned cls, float rms, std::vec
     const int steps=m/V;
     for(int i=0;i<steps;++i) {
         auto *prev=back.data()+i*N;
-#if defined(FAIRFORTH_REFERENCE)
+#if defined(FAIRFORTH_REFERENCE) || !defined(__AVX512F__)
         for(int j=0;j<N;++j) {best[j]=cost[j]; prev[j]=j;}
         for(int t=N;t<1024;t+=N) {
             #pragma omp simd
@@ -120,37 +123,53 @@ static Encoded evaluate(const float *x, int m, unsigned cls, float rms, std::vec
         // Four independent minima shorten the dependency chain. Each quarter is
         // contiguous. Strict comparisons in ascending order keep the first tie.
         static_assert(256 % N == 0, "incompatible trellis width");
-        alignas(64) float mins[4][N];
-        alignas(64) uint16_t ids[4][N];
-        #pragma omp simd
-        for(int j=0;j<N;++j) {
+        static_assert(N % 16 == 0, "expected a whole SIMD vector");
+        for(int j=0;j<N;j+=16) {
+            __m512 vals[4];
+            __m512i idx[4];
             for(int q=0;q<4;++q) {
-                mins[q][j]=cost[256*q+j];
-                ids[q][j]=uint16_t(256*q+j);
+                vals[q]=_mm512_load_ps(cost+q*256+j);
+                idx[q]=_mm512_set1_epi32(q*256);
             }
-        }
-        for(int t=N;t<256;t+=N) {
-            #pragma omp simd
-            for(int j=0;j<N;++j) {
+            for(int t=N;t<256;t+=N) {
                 for(int q=0;q<4;++q) {
-                    const int k=256*q+t+j;
-                    if(cost[k]<mins[q][j]) {
-                        mins[q][j]=cost[k];
-                        ids[q][j]=uint16_t(k);
-                    }
+                    const __m512 cand=_mm512_load_ps(cost+q*256+t+j);
+                    const __mmask16 take=_mm512_cmp_ps_mask(cand,vals[q],_CMP_LT_OQ);
+                    vals[q]=_mm512_min_ps(cand,vals[q]);
+                    idx[q]=_mm512_mask_mov_epi32(idx[q],take,_mm512_set1_epi32(q*256+t));
                 }
             }
-        }
-        #pragma omp simd
-        for(int j=0;j<N;++j) {
-            int pick=0;
-            for(int q=1;q<4;++q) if(mins[q][j]<mins[pick][j]) pick=q;
-            best[j]=mins[pick][j];
-            prev[j]=ids[pick][j];
+            for(int q=1;q<4;++q) {
+                const __mmask16 take=_mm512_cmp_ps_mask(vals[q],vals[0],_CMP_LT_OQ);
+                vals[0]=_mm512_min_ps(vals[q],vals[0]);
+                idx[0]=_mm512_mask_mov_epi32(idx[0],take,idx[q]);
+            }
+            const auto cols=_mm512_add_epi32(_mm512_set1_epi32(j),
+                _mm512_setr_epi32(0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15));
+            _mm512_store_ps(best+j,vals[0]);
+            _mm256_storeu_si256((__m256i *)(prev+j),_mm512_cvtepi32_epi16(_mm512_add_epi32(idx[0],cols)));
         }
 #endif
         float z[V];
         for(int a=0;a<V;++a) z[a]=x[i*V+a]/rms;
+#if defined(__AVX512F__) && !defined(FAIRFORTH_REFERENCE)
+        for(int j=0;j<1024;j+=16) {
+            __m512 err=_mm512_setzero_ps();
+            for(int a=0;a<V;++a) {
+                auto diff=_mm512_sub_ps(_mm512_set1_ps(z[a]),_mm512_load_ps(lut[a]+j));
+                err=_mm512_add_ps(err,_mm512_mul_ps(diff,diff));
+            }
+            if constexpr (B>=4) {
+                _mm512_store_ps(cost+j,_mm512_add_ps(_mm512_set1_ps(best[j>>B]),err));
+            } else {
+                static_assert(B==2);
+                const float *p=best+(j>>B);
+                const auto prefix=_mm512_setr_ps(p[0],p[0],p[0],p[0],p[1],p[1],p[1],p[1],
+                                                 p[2],p[2],p[2],p[2],p[3],p[3],p[3],p[3]);
+                _mm512_store_ps(cost+j,_mm512_add_ps(prefix,err));
+            }
+        }
+#else
         for(int j=0;j<N;++j) {
             const float prefix=best[j];
             #pragma omp simd
@@ -164,6 +183,7 @@ static Encoded evaluate(const float *x, int m, unsigned cls, float rms, std::vec
                 cost[s]=prefix+err;
             }
         }
+#endif
     }
     Encoded fit;
     fit.states.resize(steps);

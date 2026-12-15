@@ -1,0 +1,93 @@
+"""Run paired, uncached prefill experiments on one CUDA checkpoint."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from compare import compare
+from trial import ROOT, save
+
+
+def schedule(prompt, sweep):
+    # name, logical batch, physical batch, tile, prefetch, minimum prefetch tokens
+    baseline = (128,128,1,1,1)
+    yield "baseline", *baseline
+    yield "grouped",128,128,16,1,1
+    if sweep:
+        for ub in (128,256,512,1024,2048):
+            if ub<=prompt:
+                yield f"ub{ub}",prompt,ub,16,1,1
+        yield "off",128,128,16,0,1
+        yield "prompt_only",128,128,16,1,2
+    yield "repeat", *baseline
+
+
+def assess(ref, run):
+    check=compare(ref["parity"],run["parity"])
+    if not check["pass"]:
+        raise ValueError("log probability tolerance exceeded")
+    compare(ref["speed"],run["speed"])
+    hashes=set()
+    for result in (ref,run):
+        speed=result["speed"]
+        if not speed.get("prompt_sha256") or len(speed["trials"])!=3:
+            raise ValueError("incomplete benchmark")
+        for t in speed["trials"]:
+            if t["cache_n"] or t["prompt_n"]!=speed["prompt_tokens"] or t["predicted_n"]!=128:
+                raise ValueError("unmatched benchmark")
+            hashes.add(t["generation_sha256"])
+    if len(hashes)!=1:
+        raise ValueError("generated tokens changed")
+    return check
+
+
+def run(a):
+    a.output.mkdir(parents=True,exist_ok=False)
+    server=a.server.resolve()
+    report=dict(complete=False,server_sha256=hashlib.sha256(server.read_bytes()).hexdigest(),
+                prompt_tokens=a.prompt_tokens, runs={})
+    target=a.output/"summary.json"
+    save(target,report)
+    ref=None
+    for name,b,ub,tile,pf,minimum in schedule(a.prompt_tokens,a.sweep):
+        dest=a.output/name
+        env=dict(os.environ,GGML_F5T_TVM_TILE=str(tile),LLAMA_F5VB_PF=str(pf),
+                 LLAMA_F5VB_PF_MIN_TOKENS=str(minimum), LLAMA_F5VB_PF_NOISE="0",
+                 LD_LIBRARY_PATH=os.pathsep.join(filter(None,[str(server.parent),os.getenv("LD_LIBRARY_PATH")])))
+        cmd=[sys.executable,ROOT/"trial.py",dest,a.weights,"--server",server,"--model","fairforth",
+             "--prompt-tokens",str(a.prompt_tokens),"--batch",str(b),"--ubatch",str(ub),
+             "--threads",str(a.threads),"--gpu-layers",str(a.gpu_layers),"--port",str(a.port)]
+        subprocess.run(cmd,env=env,check=True)
+        data={k:json.loads((dest/(k+".json")).read_text()) for k in ("session","speed","parity")}
+        stats=data["session"]["pool_stats"]
+        if not data["session"]["complete"] or not all(any(r.get(k,0)>0 for r in stats)
+                                                      for k in ("single_req","multi_req")):
+            raise ValueError("missing F5VB runtime counters or incomplete session")
+        if tile>1 and f"CUDA TVM10 tile={tile}" not in (dest/"server.log").read_text(errors="replace"):
+            raise ValueError("grouped kernel was not exercised")
+        if ref is None:
+            ref=data
+        row=dict(batch=b,ubatch=ub,tile=tile,prefetch=pf,min_tokens=minimum,
+                 parity=assess(ref,data),pool=stats,pp=data["speed"]["median_prompt_tps"],
+                 tg=data["speed"]["median_generation_tps"])
+        report["runs"][name]=row
+        print(name,row["pp"],row["tg"],flush=True)
+        save(target,report)
+    report["complete"]=True
+    save(target,report)
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("output",type=Path)
+    p.add_argument("weights",type=Path,help="first GGUF shard")
+    p.add_argument("--server",type=Path,required=True)
+    p.add_argument("--threads",type=int,default=0)
+    p.add_argument("--port",type=int,default=18080)
+    p.add_argument("--gpu-layers",type=int,default=99)
+    p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)
+    p.add_argument("--sweep",action="store_true")
+    run(p.parse_args())

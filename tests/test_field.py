@@ -16,7 +16,7 @@ class Checks(unittest.TestCase):
                 return {"tokens": [11]*513}
             self.assertEqual(len(body["prompt"]), 512)
             self.assertFalse(body["cache_prompt"])
-            return dict(truncated=False, timings=dict(prompt_n=512, predicted_n=128,
+            return dict(truncated=False, tokens=[1]*128, timings=dict(prompt_n=512, predicted_n=128,
                         cache_n=0, prompt_per_second=20, predicted_per_second=4))
         self.assertEqual(f.speed(post, 3)["median_generation_tps"], 4)
         for bad in [dict(cache_n=1), dict(predicted_n=127), dict(prompt_per_second=float("nan"))]:

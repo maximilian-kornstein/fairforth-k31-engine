@@ -17162,10 +17162,9 @@ index 0000000..f06ad2f
 +}  // namespace f5vb_bank
 diff --git a/src/llama-f5vb.cpp b/src/llama-f5vb.cpp
 new file mode 100644
-index 0000000..c6e4581
 --- /dev/null
 +++ b/src/llama-f5vb.cpp
-@@ -0,0 +1,551 @@
+@@ -0,0 +1,583 @@
 +// llama-f5vb.cpp: see llama-f5vb.h (H-g slice 2). Target: NVIDIA.
 +#include "llama-f5vb.h"
 +#include "../ggml/src/ggml-cuda/f5t-tvm10-tables.h"
@@ -17613,6 +17612,9 @@ index 0000000..c6e4581
 +    }
 +    pool = init(backend, &d, &iface);
 +    if (!pool) throw std::runtime_error("f5vb: the backend refused the pool (see the log)");
++    min_pf_tokens = std::max(1, env_int("LLAMA_F5VB_PF_MIN_TOKENS", 1));
++    track = getenv("LLAMA_F5VB_STATS") != nullptr && iface.stats;
++    single = {}; multi = {};
 +    pf = env_int("LLAMA_F5VB_PF", 1); pf_tau = (float) env_f("LLAMA_F5VB_PF_TAU", 0.5);
 +    pf_k = env_int("LLAMA_F5VB_PF_K", n_used); pf_noise = env_int("LLAMA_F5VB_PF_NOISE", 0);
 +    ud.resize(n_pl);
@@ -17632,6 +17634,17 @@ index 0000000..c6e4581
 +void llama_f5vb::print_stats() const {
 +    ggml_f5vb_pool_stats s = {};
 +    if (pool && iface.stats) iface.stats(pool, &s);
++    if (track) {
++        s.plans = single.plans + multi.plans;
++        auto report = [](const char * label, const traffic & t) {
++            fprintf(stderr, "F5VB_STATS %s_plans=%" PRIu64 " %s_req=%" PRIu64 " %s_miss=%" PRIu64
++                    " %s_demand_bytes=%" PRIu64 " %s_prefetch_bytes=%" PRIu64 " %s_d2d_bytes=%" PRIu64 "\n",
++                    label, t.plans, label, t.requests, label, t.misses,
++                    label, t.demand, label, t.prefetch, label, t.moves);
++        };
++        report("single", single);
++        report("multi", multi);
++    }
 +    LLAMA_LOG_INFO("f5vb stats: plans %" PRIu64 " req %" PRIu64 " hit %" PRIu64 " miss %" PRIu64 " evict %" PRIu64 " reloc %" PRIu64
 +                   " staged %" PRIu64 " pf_copies %" PRIu64 " pf_used %" PRIu64 " pf_cancelled %" PRIu64 " pf_stopped %" PRIu64
 +                   " republish %" PRIu64 " violations %" PRIu64 " check_fail %" PRIu64 " | named %" PRIu64 " abstained %" PRIu64
@@ -17659,6 +17672,24 @@ index 0000000..c6e4581
 +    const ggml_tensor * ids = dst->src[0];
 +    const int n = (int) ggml_nelements(ids);
 +    GGML_ASSERT(ids->type == GGML_TYPE_I32 && ggml_is_contiguous(ids) && ggml_nbytes(dst) == ggml_nbytes(ids));
++    // Snapshot CPU scheduling counters only. No extra device synchronization.
++    struct meter {
++        llama_f5vb * owner;
++        llama_f5vb::traffic & totals;
++        ggml_f5vb_pool_stats before;
++        ~meter() {
++            if (!owner->track) return;
++            ggml_f5vb_pool_stats after = {};
++            owner->iface.stats(owner->pool, &after);
++            ++totals.plans;
++            totals.requests += after.req - before.req;
++            totals.misses += after.miss - before.miss;
++            totals.demand += after.h2d_demand_bytes - before.h2d_demand_bytes;
++            totals.prefetch += after.h2d_prefetch_bytes - before.h2d_prefetch_bytes;
++            totals.moves += after.d2d_bytes - before.d2d_bytes;
++        }
++    } m{s, ids->ne[1] == 1 ? s->single : s->multi, {}};
++    if (s->track) s->iface.stats(s->pool, &m.before);
 +    s->hook_calls++;
 +    s->iface.plan(s->pool, u->pl, (const int32_t *) ids->data, n);
 +    memcpy(dst->data, ids->data, ggml_nbytes(ids));
@@ -17691,7 +17722,7 @@ index 0000000..c6e4581
 +    ggml_tensor * ids = ggml_is_contiguous(selected_experts) ? selected_experts : ggml_cont(ctx0, selected_experts);
 +    ggml_tensor * args[3] = { ids, nullptr, nullptr };
 +    int n_args = 1;
-+    if (pf && router_in && pl + 1 < (int) il_of_pl.size() && pf_k > 0) {
++    if (pf && ids->ne[1] >= min_pf_tokens && router_in && pl + 1 < (int) il_of_pl.size() && pf_k > 0) {
 +        const llama_layer & nl = g.model.layers[il_of_pl[pl + 1]];
 +        if (nl.ffn_gate_inp) {
 +            ggml_tensor * logits = ggml_mul_mat(ctx0, nl.ffn_gate_inp, router_in);          // [n_expert, T]
@@ -17719,10 +17750,9 @@ index 0000000..c6e4581
 +}
 diff --git a/src/llama-f5vb.h b/src/llama-f5vb.h
 new file mode 100644
-index 0000000..537e1e8
 --- /dev/null
 +++ b/src/llama-f5vb.h
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,106 @@
 +// llama-f5vb.h: F5VB expert banks served from a backend record pool (H-g slice 2). Target: NVIDIA
 +// (K3.1 B-450 on one RTX PRO 6000 + >= 512 GB host RAM).
 +//
@@ -17783,6 +17813,11 @@ index 0000000..537e1e8
 +    ggml_f5vb_pool_iface iface = {};
 +    struct hook_ud { llama_f5vb * self; int pl; };
 +    std::vector<hook_ud> ud;
++    struct traffic {
++        uint64_t plans = 0, requests = 0, misses = 0, demand = 0, prefetch = 0, moves = 0;
++    } single, multi;
++    bool track = false;
++    int min_pf_tokens = 1;
 +    int pf = 1, pf_k = 0, pf_noise = 0; float pf_tau = 0.5f;
 +    uint64_t pf_named = 0, pf_abstained = 0, pf_noise_named = 0, hook_calls = 0;
 +    uint64_t noise_state = 0x9E3779B97F4A7C15ull;

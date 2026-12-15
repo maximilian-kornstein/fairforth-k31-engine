@@ -91,10 +91,16 @@ def main():
     p.add_argument("--count",type=int,default=20)
     p.add_argument("--threads",type=int,default=0,help="0 uses the server default")
     p.add_argument("--gpu-layers",type=int,default=99)
+    p.add_argument("--ubatch",type=int,help="physical microbatch, defaults to --batch")
+    p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)
     p.add_argument("--batch",type=int,default=128)
     p.add_argument("--cache-state",choices=["cold","warm","unknown"],default="unknown")
     p.add_argument("--load-timeout",type=int,default=3600)
     a=p.parse_args()
+    if a.ubatch is None:
+        a.ubatch=a.batch
+    if not 1 <= a.ubatch <= a.batch:
+        p.error("ubatch must be in [1, batch]")
     if not 1<=a.port<=65535 or a.batch<=0 or not 1<=a.count<=1319 or len(set(a.tests))!=len(a.tests):
         p.error("invalid port, batch size, count or duplicate test")
     if "gsm8k" in a.tests and (not a.dataset.is_file() or hashlib.sha256(a.dataset.read_bytes()).hexdigest()!=GSM_SHA):
@@ -109,11 +115,11 @@ def main():
     else:
         cmd=["bash",str(ROOT/"run.sh"),str(a.weights)]
     cmd.extend(["--host","127.0.0.1","--port",str(a.port),"--alias",a.model,"-ngl",str(a.gpu_layers),
-                "-c",str(a.ctx),"-b",str(a.batch),"-ub",str(a.batch)])
+                "-c",str(a.ctx),"-b",str(a.batch),"-ub",str(a.ubatch)])
     if a.threads > 0:
         cmd.extend(["-t",str(a.threads),"-tb",str(a.threads)])
     a.output.mkdir(parents=True,exist_ok=False)
-    stats=dict(model=a.model,rig=a.rig,context=a.ctx,threads=a.threads,batch=a.batch,gpu_layers=a.gpu_layers,
+    stats=dict(model=a.model,rig=a.rig,context=a.ctx,threads=a.threads,batch=a.batch,ubatch=a.ubatch,prompt_tokens=a.prompt_tokens,gpu_layers=a.gpu_layers,
                cache_state_user_label=a.cache_state,health_ready_seconds=None,complete=False,tests={})
     with (a.output/"server.log").open("w") as logs:
         start=time.monotonic()
@@ -135,7 +141,7 @@ def main():
                 print("Running",test,flush=True)
                 check=[sys.executable,str(ROOT/"field_test.py"),test,"--port",str(a.port),
                       "--model",a.model,"--rig",a.rig,"--ctx",str(a.ctx),
-                      "--count",str(a.count),"--dataset",str(a.dataset)]
+                      "--prompt-tokens",str(a.prompt_tokens),"--count",str(a.count),"--dataset",str(a.dataset)]
                 with (a.output/(test+".json")).open("w") as report:
                     result=subprocess.run(check,stdout=report)
                 stats["tests"][test]="complete" if not result.returncode else "incomplete"
