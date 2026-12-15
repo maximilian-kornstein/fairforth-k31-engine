@@ -2,7 +2,7 @@
 
 **Already have the 446 GB model?** Keep the original files. Use the Fairforth server for inference and connect your preferred client below. Neither client needs a second copy. The original TVM10 files still require the Fairforth engine.
 
-**Trying this on a smaller Linux machine?** [Test two experts](#stock-llamacpp) with a CPU and 14.64 MB of model data. No GPU required.
+**No 446 GB setup?** [Check the stock llama.cpp conversion of two experts](#stock-llamacpp) on a CPU with 14.64 MB of model data. No GPU required. This check does not run the model.
 
 ## Start the server
 
@@ -31,7 +31,9 @@ OLLAMA_HOST=http://127.0.0.1:11435 ollama run fairforth:446 "Explain sparse MoE 
 This setting affects one command. Your usual Ollama service stays on its own port. Use the same prefix with `ollama list` or `ollama show fairforth:446`. Stop the bridge with Ctrl+C. Stop the Fairforth server separately to release memory.
 
 - The bridge accepts local, non-browser clients. It translates text chat, generation, JSON formats, and common sampling options. Tool requests wait for complete arguments. Tools run in the client.
+- Closing the client, for example with Ctrl+C, cancels the request on the server, even while it is still reading a long prompt.
 - The model ID derives from the release manifest. Use `./run.sh --verify weights` to validate the actual files. Configure context and GPU settings on the server.
+- `ollama ps` shows the server's context size. Its processor column cannot see GPU use, and `ollama stop` cannot unload the model.
 - Model pull, import, deletion, images and embeddings are outside the bridge. Restart it if the server changes.
 
 ## LM Studio
@@ -46,7 +48,13 @@ lms dev
 
 Keep that terminal running. Enable **fairforth-local** as a generator in a new text chat. Disable other tools and attachments. The plugin streams from the server listening on 127.0.0.1 port 8080. Check which model is loaded before sending a message. The plugin uses server sampling defaults. You can run `npm test` to check the SDK integration separately.
 
-**Client test coverage.** The real Ollama CLI and the LM Studio SDK generator streamed responses from a small control model on Linux. The LM Studio desktop interface and both clients with the full 446 GB model still need a tester. Neither path provides native GGUF import.
+**Client test coverage.** On Linux, with a CPU build of this engine serving a small control model, the following clients streamed replies through these adapters:
+
+- Ollama CLI 0.40.22: `list`, `show`, `ps` and `run`.
+- The ollama Python client 0.6.5: a tool call and its follow-up.
+- The LM Studio SDK 2.1.0 generator.
+
+The LM Studio desktop interface and both clients with the full 446 GB model still need a tester. Neither path provides native GGUF import. [Test details](../results/2026-12-15-client-compatibility/RESULTS.md)
 
 ## Stock llama.cpp
 

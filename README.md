@@ -4,7 +4,7 @@ Run [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), a 446 
 
 [Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-planner.html) · [Benchmarks and feedback](TESTING.md) · [446 and 710 GB experiments](pro/README.md)
 
-**[Try Ollama, LM Studio or stock llama.cpp](compat/README.md)** · Use the existing server with either client or test two converted experts on CPU with 14.64 MB of model data.
+**[Connect Ollama or LM Studio](compat/README.md)** to the running Fairforth server, or check the stock llama.cpp conversion of two experts on CPU with 14.64 MB of model data. Stock llama.cpp cannot load the published files.
 
 **The weights are unchanged.** This preview adds an Apple Silicon test, prebuilt Linux tools, a Docker build and direct loading of the published shards. Save the planner as an HTML file and open it locally to estimate disk, memory and transfer time.
 
