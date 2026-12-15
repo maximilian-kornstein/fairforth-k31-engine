@@ -4,6 +4,8 @@ Run [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), a 446 
 
 [Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-planner.html) · [Benchmarks and feedback](TESTING.md) · [446 and 710 GB experiments](pro/README.md)
 
+**[Connect Ollama or LM Studio](compat/README.md)** to the running Fairforth server, or check the stock llama.cpp conversion of two experts on CPU with 14.64 MB of model data. Stock llama.cpp cannot load the published files.
+
 **The weights are unchanged.** This preview adds an Apple Silicon test, prebuilt Linux tools, a Docker build and direct loading of the published shards. Save the planner as an HTML file and open it locally to estimate disk, memory and transfer time.
 
 **Testing the next builds** — [Run a 21.8 MB CPU sample](pro/README.md) or [measure the published model](TESTING.md#compare-local-checkpoints). Both new layouts are experimental. The [independent validation checklist](VALIDATE.md) separates quality probes from full-model results.
@@ -28,33 +30,27 @@ The test downloads six verified expert records, compares the Metal decoder with 
 
 [Linux x86-64 binaries](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-sm86.tar.gz) · [SHA-256](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-sm86.tar.gz.sha256) · [Prebuilt Docker image](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-Docker-sm86.tar.gz) · [Docker instructions](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1)
 
-The original merged-file run used an A40, about 28 GB of VRAM and a 2 TB host. **512 GB remains unverified.** For native Linux, see the [sm_86 requirements](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/main/release/QUICKSTART.md). Install the Hugging Face CLI and use a CUDA 12.8 compatible driver.
+The [single A40 test](results/2026-12-14-independent-validation/RESULTS.md) reached 1.12 tokens/s at 4,096 context and peaked at 785.3 GiB process RSS. Allow extra host RAM. A 512 GB machine remains unverified. For native Linux, see the [sm_86 requirements](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/main/release/QUICKSTART.md). Install the Hugging Face CLI and use a CUDA 12.8 compatible driver.
 
 Run from the directory containing the Linux binaries archive and checksum. The helper downloads CUDA libraries from NVIDIA. Omit `&& ./release/fetch-runtime.sh` if CUDA 12.8 and cuBLAS are installed.
 
 ```bash
 sha256sum -c Fairforth-sm86.tar.gz.sha256 && tar -xzf Fairforth-sm86.tar.gz && cd Fairforth-sm86 && sha256sum -c SHA256SUMS && ./release/fetch-runtime.sh
 hf download maxkornstein/Fairforth-K3.1 --revision d76b8a7015b32d186adf1753cc6931cf36ab4db1 --include 'Kimi-K3.1-Pro-B450-mmA-TVM10-*-of-00011.gguf' --local-dir weights
-./run.sh --verify weights && ./run.sh weights -c 4096 -b 128 -ub 128
+./run.sh --verify weights && CUDA_VISIBLE_DEVICES=0 ./run.sh weights -c 4096 -b 16 -ub 16 -ot 'ffn_(gate|up|down)_shexp=CPU'
 ```
 
-The server listens at `http://127.0.0.1:8080`. **Direct loading is experimental.** It opens shard 1 with the other ten alongside it, avoiding a second 446 GB copy. We checked all 11 headers and 276 bank indexes. Full generation from these parts still needs testing. If you already have the merged file, use `./run.sh k31.gguf`. [Merged fallback](https://github.com/maximilian-kornstein/fairforth-k31-engine/blob/engine-preview-1/README.md#merged-fallback)
+The server listens at `http://127.0.0.1:8080`. The engine reads all 11 parts directly. The A40 run needed shared experts on the CPU and batch 16. Batch 128 failed on that card.
 
 ## Run
 
 Use `./run.sh --check weights` for a quick size check. The full `--verify` pass hashes all 446 GB. The example above uses one slot, 4,096 context and small batches. Without overrides the launcher uses a 16,384-token context, batches and microbatches of 2,048, Jinja and `GGML_CUDA_F32_EXACT=1`.
 
-To measure speed and check generation with one command, stop any running server and use `python3 trial.py reports/first weights --model fairforth-446`. The runner starts and stops its own server. See [TESTING.md](TESTING.md) for tools, GSM8K and retrieval tests.
+With the server running, measure speed from another terminal using `python3 field_test.py speed --rig "A40 48GB" > report-speed.json`. See [TESTING.md](TESTING.md) for tools, GSM8K and retrieval tests.
 
 ### Merged fallback
 
-If you already have the original merged file, use `./run.sh --verify k31.gguf && ./run.sh k31.gguf`. If direct loading fails and you have another 446.11 GB of space, keep the first error and try the original route. In the binary kit use `bin=./bin` instead of the source build directory.
-
-```bash
-bin=./llama.cpp/build/bin
-LD_LIBRARY_PATH="$bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$bin/llama-gguf-split" --merge weights/Kimi-K3.1-Pro-B450-mmA-TVM10-00001-of-00011.gguf k31.gguf
-./run.sh --verify k31.gguf && ./run.sh k31.gguf
-```
+Prefer the original 11 parts. The split utility produces a different file size and hash from the published joined file, so `run.sh` rejects its output. If you already have the original joined file, use `./run.sh --verify k31.gguf` and substitute `k31.gguf` for the directory in the launch command.
 
 See [TESTING.md](TESTING.md) for a comparison that checks 48 token IDs and their top-five log probabilities.
 
@@ -89,13 +85,13 @@ For the experimental direct path, replace `k31.gguf` with the path to `Kimi-K3.1
 | Check | Result |
 |---|---|
 | Original merged model | A40 inference at 16,384 context on a 2 TB host |
-| Published parts | CPU loader read the indexes and masks up to a deliberately limited host allocation |
-| Split versus merged | A small control model matched all 48 generated IDs and ranked top-five log probabilities on CPU. Fairforth parity is still open |
+| Published parts | Generated replies on an A40 and an RTX PRO 6000 |
+| Split versus merged | All 48 generated token IDs and top log probabilities matched on both tested GPUs |
 | Apple Silicon preview | Built for macOS 15 arm64. The server version check passed. Metal products and generation need volunteer tests |
-| Linux preview | CUDA 12.8 sm_86 binaries built. The CPU smoke test used a driver stub. The package excludes it. GPU generation remains unverified |
+| Linux preview | The sm_86 release kit generated on a single A40 using the settings above |
 | 446 and 710 GB candidates | [Per-expert results and regressions](pro/README.md). Neither candidate has a complete checkpoint or a task score |
 
-The CUDA path keeps routed experts in host RAM and streams selected records to VRAM. Please include host memory and PCIe details with results. We still need measurements for 512 GB fit, multi-GPU use, longer contexts, end-to-end speed and live tool calls.
+The CUDA path keeps routed experts in host RAM and streams selected records to VRAM. Please include host memory and PCIe details with results. See [measured speed, long-context retrieval and tool calls](results/2026-12-14-independent-validation/RESULTS.md). We welcome 512 GB and multi-GPU tests.
 
 ## License
 

@@ -1,0 +1,8 @@
+{
+  "name":"fairforth-local-generator",
+  "private":true,
+  "version":"0.1.0",
+  "scripts":{"test":"tsc --strict --skipLibCheck --target ES2022 --module commonjs --outDir .test src/index.ts && node --test test.cjs"},
+  "dependencies":{"@lmstudio/sdk":"2.1.0"},
+  "devDependencies":{"typescript":"5.9.3","@types/node":"22.18.0"}
+}

@@ -1,0 +1,10 @@
+{"layer": 4, "expert": 297, "format": "Q4_0", "relative_l2": 0.13562080264091492, "cpu_vs_readback": 0.01090687233954668}
+{"layer": 4, "expert": 297, "format": "Q8_0", "relative_l2": 0.013810349628329277, "cpu_vs_readback": 0.01091783493757248}
+{"layer": 4, "expert": 297, "format": "F16", "relative_l2": 0.00032768602250143886, "cpu_vs_readback": 6.41969052139757e-07}
+{"layer": 4, "expert": 297, "format": "Q2_K", "relative_l2": 0.4663427472114563, "cpu_vs_readback": 0.01718611642718315}
+{"layer": 4, "expert": 297, "format": "Q1_0", "relative_l2": 0.8498736619949341, "cpu_vs_readback": 0.011254416778683662}
+{"layer": 18, "expert": 887, "format": "Q4_0", "relative_l2": 0.14577507972717285, "cpu_vs_readback": 0.0116347661241889}
+{"layer": 18, "expert": 887, "format": "Q8_0", "relative_l2": 0.014758686535060406, "cpu_vs_readback": 0.011649723164737225}
+{"layer": 18, "expert": 887, "format": "F16", "relative_l2": 0.00034558336483314633, "cpu_vs_readback": 6.946478379177279e-07}
+{"layer": 18, "expert": 887, "format": "Q2_K", "relative_l2": 0.5058096647262573, "cpu_vs_readback": 0.017720600590109825}
+{"layer": 18, "expert": 887, "format": "Q1_0", "relative_l2": 0.8538964986801147, "cpu_vs_readback": 0.011677868664264679}
