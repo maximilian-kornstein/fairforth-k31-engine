@@ -1,0 +1,437 @@
+{
+  "revision": "0f362b9a0f7072f21571972189142a9ad219811b",
+  "records": [
+    {
+      "layer": 7,
+      "expert": 205,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00001-of-00017.gguf",
+        35129408832,
+        2150400,
+        "e2c74cce984d42c72621ac4c11fd38e1e14320029fb185c754cc09ab631c0cdc"
+      ]
+    },
+    {
+      "layer": 7,
+      "expert": 205,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00001-of-00017.gguf",
+        39599488320,
+        2150400,
+        "da2e2655a5455917be454bb94ebe11f68a0e14e3e35c7f0d6feaf097f092ddfc"
+      ]
+    },
+    {
+      "layer": 7,
+      "expert": 205,
+      "projection": "down",
+      "quant": "IQ2_XXS",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00001-of-00017.gguf",
+        37197233472,
+        2838528,
+        "a6ba7e49a17a6af4ad2851bf398b0dc6c024a2b31fac806428ee11ad7d6f9646"
+      ]
+    },
+    {
+      "layer": 15,
+      "expert": 380,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00003-of-00017.gguf",
+        4670670624,
+        2150400,
+        "d2daf6410ba8b2d8551b8cd8d1c76fb1f22544d826e4ba713927d22acea18e8c"
+      ]
+    },
+    {
+      "layer": 15,
+      "expert": 380,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00003-of-00017.gguf",
+        8524187424,
+        2150400,
+        "75c1ce9ad3e018180518a12e9d6139073b939937dfe84c4b545d32aeba4156de"
+      ]
+    },
+    {
+      "layer": 15,
+      "expert": 380,
+      "projection": "down",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00003-of-00017.gguf",
+        6597429024,
+        2150400,
+        "557630b689cb04214412177f6158667325155afc3f45c0f3b4ccd200dbd4308f"
+      ]
+    },
+    {
+      "layer": 23,
+      "expert": 229,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00004-of-00017.gguf",
+        6272718624,
+        2150400,
+        "0458de2a6fc2c5e24a43626c930c96cacdef57fb2d5bedb02912f4e8e59c1505"
+      ]
+    },
+    {
+      "layer": 23,
+      "expert": 229,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00004-of-00017.gguf",
+        10126235424,
+        2150400,
+        "c8282c9e99f2fdee7d0968fd1e7093d2117ad2c60cc08be1071593c047977658"
+      ]
+    },
+    {
+      "layer": 23,
+      "expert": 229,
+      "projection": "down",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00004-of-00017.gguf",
+        8199477024,
+        2150400,
+        "d77ac846b175d9d409e28b4ba21b99179c990533bc1038ba5fe912b5933c0748"
+      ]
+    },
+    {
+      "layer": 32,
+      "expert": 713,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00005-of-00017.gguf",
+        15020545600,
+        2150400,
+        "09501a1acda2b70c93d82b6a8394a50e534db0bb8754ea068ce3af333bbeb8e7"
+      ]
+    },
+    {
+      "layer": 32,
+      "expert": 713,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00005-of-00017.gguf",
+        18874062400,
+        2150400,
+        "9c0320e8331bb4bb75362085e573f57d996ed8de5e2331e991eec21d456fa7d6"
+      ]
+    },
+    {
+      "layer": 32,
+      "expert": 713,
+      "projection": "down",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00005-of-00017.gguf",
+        16947304000,
+        2150400,
+        "1a21eb8732904951bf2e4053012d0a91e9e507cf999cf4dc93585c4f96db5fe6"
+      ]
+    },
+    {
+      "layer": 42,
+      "expert": 303,
+      "projection": "gate",
+      "quant": "IQ2_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00007-of-00017.gguf",
+        4228461696,
+        3526656,
+        "0f366802095d95fb2ab3aacbec5e71f64cf61399d349ea9b9066c88302175ea2"
+      ]
+    },
+    {
+      "layer": 42,
+      "expert": 303,
+      "projection": "up",
+      "quant": "IQ2_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00007-of-00017.gguf",
+        10548229248,
+        3526656,
+        "1330827621f6a983aeeb9a6eb7fff78f9c2a9f98fe7020b2ccccd5aa9e91d80a"
+      ]
+    },
+    {
+      "layer": 42,
+      "expert": 303,
+      "projection": "down",
+      "quant": "IQ2_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00007-of-00017.gguf",
+        7388345472,
+        3526656,
+        "d1cd54ea2cff385442f983b7da22fe6d79d298431bec2a406cc6c24226947c10"
+      ]
+    },
+    {
+      "layer": 50,
+      "expert": 440,
+      "projection": "gate",
+      "quant": "IQ2_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00008-of-00017.gguf",
+        36310451328,
+        3526656,
+        "96a1b85d3ee798bf9c00eb2dd708627c28709915ade74b2b7df904849dbc9fa5"
+      ]
+    },
+    {
+      "layer": 50,
+      "expert": 440,
+      "projection": "up",
+      "quant": "IQ2_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00008-of-00017.gguf",
+        42630218880,
+        3526656,
+        "d9bd1876bb434056a7f2feb993ce92ee6d47441be84e6f970e5769dd6b11dff5"
+      ]
+    },
+    {
+      "layer": 50,
+      "expert": 440,
+      "projection": "down",
+      "quant": "IQ2_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00008-of-00017.gguf",
+        39470335104,
+        3526656,
+        "46082e011ff9d51c62c0f8d99fc1771408a3818643f118e6c1d26a4e04894390"
+      ]
+    },
+    {
+      "layer": 57,
+      "expert": 195,
+      "projection": "gate",
+      "quant": "IQ2_XXS",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00010-of-00017.gguf",
+        11343361248,
+        2838528,
+        "790ea26bc08d5c87122dca0a5faa88bee9abd6bef12e164938090fd031c10c75"
+      ]
+    },
+    {
+      "layer": 57,
+      "expert": 195,
+      "projection": "up",
+      "quant": "IQ2_XS",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00010-of-00017.gguf",
+        17113658592,
+        3182592,
+        "0e127fb40262684ce54f886b2f0e1a7d6bae1a05d63c1099bbf0ccffd57d0c55"
+      ]
+    },
+    {
+      "layer": 57,
+      "expert": 195,
+      "projection": "down",
+      "quant": "IQ2_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00010-of-00017.gguf",
+        14020867296,
+        3526656,
+        "b971749d542a5e32f230ee01e321cbe4de0784ca7bcd6b3bbf7d57f469b99f67"
+      ]
+    },
+    {
+      "layer": 66,
+      "expert": 418,
+      "projection": "gate",
+      "quant": "IQ2_XXS",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00012-of-00017.gguf",
+        7197992064,
+        2838528,
+        "328066ebe74e45833e27e40d887f5c254c67e8e60882999cae8ac8f9b60833ff"
+      ]
+    },
+    {
+      "layer": 66,
+      "expert": 418,
+      "projection": "up",
+      "quant": "IQ2_XXS",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00012-of-00017.gguf",
+        12284634240,
+        2838528,
+        "bd5808c92391b5b1d931f0a525767b69723b4b1d8b7565b2b63dca14a152c58a"
+      ]
+    },
+    {
+      "layer": 66,
+      "expert": 418,
+      "projection": "down",
+      "quant": "IQ2_XXS",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00012-of-00017.gguf",
+        9741313152,
+        2838528,
+        "b87c62851cc04ba3a5f6e9969d6fdb3c6d6010734fb926640464deffc9bfa711"
+      ]
+    },
+    {
+      "layer": 74,
+      "expert": 699,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00013-of-00017.gguf",
+        33256109504,
+        2150400,
+        "7f1c924fcc43eb0989923b470f14d6d1add906793afb02162e3b8cb610edf056"
+      ]
+    },
+    {
+      "layer": 74,
+      "expert": 699,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00013-of-00017.gguf",
+        37109626304,
+        2150400,
+        "b94af47e356812b801ce37d1c6d53c18d3a878026e2c418ba1c0ba983cfe7672"
+      ]
+    },
+    {
+      "layer": 74,
+      "expert": 699,
+      "projection": "down",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00013-of-00017.gguf",
+        35182867904,
+        2150400,
+        "54d561bf83510cbeef442e83bef8edacc743959a5c1c22cda691cc4410d93df7"
+      ]
+    },
+    {
+      "layer": 80,
+      "expert": 391,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00014-of-00017.gguf",
+        23961909024,
+        2150400,
+        "162765c38a2f3dee13b21ddab8aab94ee167a004c258d3344a861c4a75867bc9"
+      ]
+    },
+    {
+      "layer": 80,
+      "expert": 391,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00014-of-00017.gguf",
+        27815425824,
+        2150400,
+        "421ef6fd6365ced16d82d6996b36f998ed4eca6f113b81bd554d47a67b51d869"
+      ]
+    },
+    {
+      "layer": 80,
+      "expert": 391,
+      "projection": "down",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00014-of-00017.gguf",
+        25888667424,
+        2150400,
+        "c5cb20ffa2391a6e80c899b4cf5ab0a62c99637c5bd63de0d4a0ec29b9649341"
+      ]
+    },
+    {
+      "layer": 86,
+      "expert": 672,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00015-of-00017.gguf",
+        14932379424,
+        2150400,
+        "7681499aea986b8540ed55ea8360d2b3f7127d788cf5fc85f783a971fb4c57ad"
+      ]
+    },
+    {
+      "layer": 86,
+      "expert": 672,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00015-of-00017.gguf",
+        18785896224,
+        2150400,
+        "01e015701f2e648bc4d2398d42a3fd6491bff95bc135c34fe96c95486710166c"
+      ]
+    },
+    {
+      "layer": 86,
+      "expert": 672,
+      "projection": "down",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00015-of-00017.gguf",
+        16859137824,
+        2150400,
+        "997b8f1df999754d8085ae1199944b43bdf758eb8423119fbd3ae8054f331826"
+      ]
+    },
+    {
+      "layer": 92,
+      "expert": 485,
+      "projection": "gate",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00016-of-00017.gguf",
+        4896579008,
+        2150400,
+        "fbdd21aa78af8cc35ba7153b4fdc903045f6671d647b008e81d829d206274ee2"
+      ]
+    },
+    {
+      "layer": 92,
+      "expert": 485,
+      "projection": "up",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00016-of-00017.gguf",
+        8750095808,
+        2150400,
+        "c0b2f2b80c788b33bbb0644d51543e1d7ab6c193114e9530913125b0123d8503"
+      ]
+    },
+    {
+      "layer": 92,
+      "expert": 485,
+      "projection": "down",
+      "quant": "IQ1_S",
+      "source": [
+        "KLX-IQ2_XXS/Kimi-K3.1-Pro-KLX-IQ2_XXS-00016-of-00017.gguf",
+        6823337408,
+        2150400,
+        "8a51a7d1f2609b129de8b13767a3b2495f5be34d9ad5821a22a7fa874ef57b20"
+      ]
+    }
+  ]
+}

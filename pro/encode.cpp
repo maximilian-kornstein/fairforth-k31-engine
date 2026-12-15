@@ -255,8 +255,17 @@ int main(int argc,char **argv) try {
             #pragma omp for
             for(unsigned c=0;c<d;++c) {
                 float rms=energy[c]?float(std::sqrt(energy[c]/m)):1;
-                for(unsigned n=0;n<h.nsec;++n)
-                    fits[c][n]=fit_column(x.data()+c*m,m,first+n,rms,back);
+                for(unsigned n=0;n<h.nsec;++n) {
+                    auto &fit=fits[c][n];
+                    fit=fit_column(x.data()+c*m,m,first+n,rms,back);
+#ifdef FAIRFORTH_REFINE
+                    // Search a second path with the opposite normalized input.
+                    // evaluate() fits a signed scale to the original x for either
+                    // path. A tie preserves the original code and record layout.
+                    auto alternate=fit_column(x.data()+c*m,m,first+n,-rms,back);
+                    if(alternate.error < fit.error) fit=std::move(alternate);
+#endif
+                }
             }
         }
         auto benefit=[&](unsigned c){return fits[c][0].error-fits[c][1].error;};

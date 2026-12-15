@@ -45,9 +45,16 @@ def compare(a, b):
             if [x["case"] for x in r["cases"]] != list(range(1,7)) or any("error" in x for x in r["cases"]):
                 raise ValueError("incomplete tool tests")
         return {k:[a[k], b[k]] for k in ("calls_of_5","followups_of_5","control")}
+    if mode == "chain":
+        if (not a.get("prompt_sha256") or any(a[k]!=b[k] for k in ("context","seed","prompt_tokens","prompt_sha256"))
+                or a["prompt_tokens"]!=a["context"]-64):
+            raise ValueError("different or incomplete chain prompts")
+        return {k:[a[k],b[k]] for k in ("exact_first_line","contained","prompt_tps")}
     if mode == "context":
         if a["context"] != b["context"] or any([p["depth"] for p in r["probes"]] != [.1,.5,.9] for r in (a,b)):
             raise ValueError("different contexts or missing probes")
+        if any(x.get("prompt_sha256")!=y.get("prompt_sha256") for x,y in zip(a["probes"],b["probes"])):
+            raise ValueError("different retrieval prompts")
         return {k:[sum(p[k] for p in r["probes"]) for r in (a,b)] for k in ("exact_first_line","contained")}
     if mode == "speed":
         if a.get("prompt_tokens",512)!=b.get("prompt_tokens",512) or a.get("prompt_sha256")!=b.get("prompt_sha256"):

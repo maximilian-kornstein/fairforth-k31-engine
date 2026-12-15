@@ -48,8 +48,27 @@ class ProbeError(ValueError):
     """A diagnostic containing no model output."""
 
 
-def request(port, route, body):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=7200)
+def server_properties(port):
+    conn=http.client.HTTPConnection("127.0.0.1",port,timeout=30)
+    try:
+        conn.request("GET","/props")
+        response=conn.getresponse()
+        if response.status!=200:
+            raise ProbeError("llama-server /props unavailable")
+        return json.loads(response.read())
+    finally:
+        conn.close()
+
+
+def check_context(port,ctx):
+    actual=server_properties(port)["default_generation_settings"]["n_ctx"]
+    if actual<ctx:
+        raise ProbeError(f"server slot has {actual} tokens, requested {ctx}")
+    return actual
+
+
+def request(port, route, body, timeout=7200):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
         conn.request("POST", route, json.dumps(body), {"Content-Type": "application/json"})
         response = conn.getresponse()
@@ -145,11 +164,69 @@ def retrieval(post, ctx, depth):
     t = out["timings"]
     if out["truncated"] or t["prompt_n"] != ctx-64 or t["cache_n"]:
         raise ValueError("wrong context length, cache reuse or truncation")
-    return dict(depth=depth, prompt_tokens=t["prompt_n"], generated=t["predicted_n"],
+    return dict(depth=depth, prompt_sha256=hashlib.sha256(json.dumps(tokens).encode()).hexdigest(), prompt_tokens=t["prompt_n"], generated=t["predicted_n"],
                 exact_first_line=(out["content"].strip().splitlines() or [""])[0] == code,
                 contained=code in out["content"], prompt_tps=t["prompt_per_second"])
 
 
+
+def chain(post, ctx, seed=42):
+    """Follow a three-link trail across distractors. Exactly 64 slots remain."""
+    def encode(text):
+        tokens=post("/tokenize",dict(content=text,add_special=False))["tokens"]
+        if not tokens:
+            raise ValueError("empty tokenization")
+        return tokens
+
+    def code(label):
+        return hashlib.sha256(f"chain-v1/{seed}/{ctx}/{label}".encode()).hexdigest()[:12].upper()
+
+    project,folder,box,answer=[code(i) for i in range(4)]
+    evidence=[
+        encode(f"\nProject {project} uses folder {folder}.\n"),
+        encode(f"\nFolder {folder} belongs to box {box}.\n"),
+        encode(f"\nBox {box} has receipt {answer}.\n"),
+    ]
+    question=encode(f"\nFind the folder for project {project}, then its box and finally that box's receipt. "
+                    "Copy only the receipt code on the first line.\nReceipt:")
+    n=ctx-64-len(question)-sum(map(len,evidence))
+    if n<256:
+        raise ValueError("context too short")
+    # Different IDs for every distractor. Tokenize in blocks to limit request sizes.
+    noise=[]
+    j=4
+    while len(noise)<n:
+        chunk=[]
+        for _ in range(64):
+            p,f,b,r=[code(i) for i in range(j,j+4)]
+            chunk.append(f"Project {p} uses folder {f}.\nFolder {f} belongs to box {b}.\nBox {b} has receipt {r}.\n")
+            j+=4
+        noise.extend(encode("".join(chunk)))
+    tokens=[]
+    offsets=[]
+    last=0
+    # The answer precedes the middle link to discourage a nearest-match shortcut.
+    for depth,index in ((.1,0),(.5,2),(.9,1)):
+        end=int(n*depth)
+        tokens.extend(noise[last:end])
+        offsets.append(len(tokens))
+        tokens.extend(evidence[index])
+        last=end
+    tokens.extend(noise[last:n])
+    tokens.extend(question)
+    out=post("/completion",dict(prompt=tokens,n_predict=63,cache_prompt=False,temperature=0,seed=seed))
+    t=out["timings"]
+    if (out["truncated"] or len(tokens)!=ctx-64 or t["prompt_n"]!=len(tokens) or t["cache_n"]
+            or not 0<t["predicted_n"]<=63 or not math.isfinite(t["prompt_per_second"]) or t["prompt_per_second"]<=0):
+        raise ValueError("invalid context timings, cache reuse or truncation")
+    content=out["content"].strip()
+    return dict(context=ctx,seed=seed,evidence_offsets=offsets,prompt_tokens=len(tokens),
+                prompt_sha256=hashlib.sha256(json.dumps(tokens).encode()).hexdigest(),
+                exact_first_line=(content.splitlines() or [""])[0]==answer,contained=answer in content,
+                generated=t["predicted_n"],prompt_tps=t["prompt_per_second"])
+
+
+CONTEXTS=(2048,4096,16384,32768,65536,98304,131072,262144,524288,1048576)
 GSM_SHA = "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
 
 
@@ -203,7 +280,7 @@ def positive(text):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=["plan", "speed", "tools", "context", "gsm8k", "parity"])
+    p.add_argument("mode", choices=["plan", "speed", "tools", "context", "chain", "gsm8k", "parity"])
     p.add_argument("--dataset", type=Path, default=Path("test.jsonl"))
     p.add_argument("--count", type=int, default=20)
     p.add_argument("--port", type=int, default=8080)
@@ -213,7 +290,7 @@ def main():
     p.add_argument("--mbps", type=positive, default=1000)
     p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)
     p.add_argument("--trials", type=int, default=3)
-    p.add_argument("--ctx", type=int, choices=[4096, 16384, 32768, 65536], default=16384)
+    p.add_argument("--ctx", type=int, choices=CONTEXTS, default=16384)
     p.add_argument("--model", default="local", help="Server model ID for chat requests and report label")
     p.add_argument("--rig", default="", help="public hardware description, no secrets")
     a = p.parse_args()
@@ -227,14 +304,18 @@ def main():
         def post(path, data):
             if path == "/v1/chat/completions":
                 data["model"] = a.model
-            return request(a.port, path, data)
+            return request(a.port, path, data, timeout=max(7200,2*a.ctx) if a.mode in ("context","chain") else 7200)
         patch = Path(__file__).with_name("k31-engine.patch")
         report = dict(protocol=2, model=a.model, mode=a.mode, os=platform.system(), arch=platform.machine(),
                       rig=a.rig, client_patch_sha256=hashlib.sha256(patch.read_bytes()).hexdigest())
+        if a.mode in ("context","chain"):
+            report["slot_tokens"]=check_context(a.port,a.ctx)
         if a.mode == "parity":
             report.update(parity(post))
         elif a.mode == "speed":
             report.update(speed(post, a.trials, a.prompt_tokens))
+        elif a.mode == "chain":
+            report.update(chain(post,a.ctx))
         elif a.mode == "gsm8k":
             report.update(gsm(post, a.dataset, a.count))
         elif a.mode == "tools":

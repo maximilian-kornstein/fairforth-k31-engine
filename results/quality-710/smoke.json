@@ -1,0 +1,9 @@
+{
+  "records": 6,
+  "banks": 3,
+  "recovered": true,
+  "corruption_rejected": true,
+  "bytes": 16409024,
+  "sha256": "3cdcdc95ac06d1d73f966bce9cc2de5d916ff6322403c1bf0c1e407112da3c4d",
+  "refine": true
+}

@@ -1,0 +1,7 @@
+math-verify[antlr4_13_2]==0.9.0
+absl-py==2.5.1
+langdetect==1.0.9
+nltk==3.10.4
+immutabledict==4.3.1
+numpy==2.3.5
+PyYAML==6.0.3

@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from field_test import GSM_SHA
+from field_test import GSM_SHA, CONTEXTS
 import hashlib
 
 ROOT = Path(__file__).resolve().parent
@@ -85,8 +85,8 @@ def main():
     p.add_argument("--model",required=True,help="model alias and report label")
     p.add_argument("--rig",default="")
     p.add_argument("--port",type=int,default=18080)
-    p.add_argument("--ctx",type=int,choices=[4096,16384,32768,65536],default=4096)
-    p.add_argument("--tests",nargs="+",choices=["speed","parity","tools","context","gsm8k"],default=["parity","speed"])
+    p.add_argument("--ctx",type=int,choices=CONTEXTS,default=4096)
+    p.add_argument("--tests",nargs="+",choices=["speed","parity","tools","context","chain","gsm8k"],default=["parity","speed"])
     p.add_argument("--dataset",type=Path,default=Path("test.jsonl"))
     p.add_argument("--count",type=int,default=20)
     p.add_argument("--threads",type=int,default=0,help="0 uses the server default")
@@ -117,6 +117,8 @@ def main():
         cmd=["bash",str(ROOT/"run.sh"),str(a.weights)]
     cmd.extend(["--host","127.0.0.1","--port",str(a.port),"--alias",a.model,"-ngl",str(a.gpu_layers),
                 "-c",str(a.ctx),"-b",str(a.batch),"-ub",str(a.ubatch)])
+    if "context" in a.tests or "chain" in a.tests:
+        cmd.append("--no-context-shift")
     if a.shared_cpu:
         cmd.extend(["-ot","ffn_(gate|up|down)_shexp=CPU"])
     if a.threads > 0:
@@ -124,6 +126,7 @@ def main():
     a.output.mkdir(parents=True,exist_ok=False)
     stats=dict(shared_cpu=a.shared_cpu,model=a.model,rig=a.rig,context=a.ctx,threads=a.threads,batch=a.batch,ubatch=a.ubatch,prompt_tokens=a.prompt_tokens,gpu_layers=a.gpu_layers,
                cache_state_user_label=a.cache_state,health_ready_seconds=None,complete=False,tests={})
+    stats["context_shift_disabled"]=bool({"context","chain"}.intersection(a.tests))
     with (a.output/"server.log").open("w") as logs:
         start=time.monotonic()
         server=subprocess.Popen(cmd,stdout=logs,stderr=subprocess.STDOUT,

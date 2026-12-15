@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from compare import compare
-from field_test import GSM_SHA
+from field_test import GSM_SHA, CONTEXTS
 from trial import save
 
 ROOT = Path(__file__).resolve().parent
@@ -93,10 +93,10 @@ if __name__=="__main__":
     p.add_argument("--prefetch-check",action="store_true",
                    help="test default, off, early and default again on one model with parity checks")
     p.add_argument("--server",type=Path,required=True)
-    p.add_argument("--tests",nargs="+",choices=["speed","tools","context","gsm8k"],default=["speed"])
+    p.add_argument("--tests",nargs="+",choices=["speed","tools","context","chain","gsm8k"],default=["speed"])
     p.add_argument("--dataset",type=Path,default=Path("test.jsonl"))
     p.add_argument("--rig",default="")
-    p.add_argument("--ctx",type=int,choices=[4096,16384,32768,65536],default=4096)
+    p.add_argument("--ctx",type=int,choices=CONTEXTS,default=4096)
     p.add_argument("--port",type=int,default=18080)
     p.add_argument("--threads",type=int,default=0)
     p.add_argument("--shared-cpu",action="store_true",help="place shared expert projections on CPU")

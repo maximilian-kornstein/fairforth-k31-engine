@@ -1,4 +1,6 @@
 """Miniature assembly with six real expert matrices and a synthetic GGUF directory."""
+import argparse
+import subprocess
 import hashlib
 import json
 import os
@@ -17,7 +19,7 @@ def string(s):
     return struct.pack("<Q",len(s))+s
 
 
-def run(root):
+def run(root,refine=False):
     cache=Path(".pro/bench710")
     samples=json.loads(Path("pro/fresh.json").read_text())
     expected={r["name"]:r["sha256"] for r in json.loads(Path("results/prefill-710/bench.json").read_text())["records"]}
@@ -34,6 +36,11 @@ def run(root):
             sample=next(x for x in samples if (x["layer"],x["expert"],x["projection"])==(layer,expert,p))
             b.require(hashlib.sha256(raw).hexdigest()==sample["original"][3],"bad source")
             allocations.append(choose("710",p,width,64))
+            if refine:
+                check=root/"check.f5t"
+                subprocess.run([".pro/refine-reference",p,cache/(key+".bin"),check,*allocations[-1].flags()],
+                               stdout=subprocess.DEVNULL,check=True)
+                expected[key]=b.digest(check)
             start=len(payload)
             payload.extend(raw)
             for suffix,n in (("packed",d//2),("scale",d//32)):
@@ -60,7 +67,7 @@ def run(root):
         key=b.verify_source(source)
         for name,layout in mapping.items():
             proj=b.PATTERN.fullmatch(name)[2]
-            b.bank(root,banks,1,proj,Path(".pro/encode"),"710",layout,key)
+            b.bank(root,banks,1,proj,Path(".pro/refine" if refine else ".pro/encode"),"710",layout,key)
             with (banks/name).open("rb") as f:
                 f.seek(b.HEADER)
                 for label,size in zip(["4-297","18-887"],layout.sizes):
@@ -101,6 +108,10 @@ def run(root):
 
 if __name__=="__main__":
     import contextlib
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refine",action="store_true")
+    args=parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, patch.multiple(b,COUNT=2,HEADER=64+2*32+2*384), contextlib.redirect_stdout(sys.stderr):
-        result=run(Path(tmp))
+        result=run(Path(tmp),args.refine)
+        result["refine"]=args.refine
     print(json.dumps(result,indent=2))

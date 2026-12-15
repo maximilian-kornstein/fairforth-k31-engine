@@ -1,0 +1,179 @@
+{
+  "revision": "0f362b9a0f7072f21571972189142a9ad219811b",
+  "summary": {
+    "encode": {
+      "before": 0.7065317034721375,
+      "after": 0.46653568744659424,
+      "reduction_pct": 33.968187817492264,
+      "better": 10,
+      "tied": 0,
+      "worse": 2
+    },
+    "refine": {
+      "before": 0.7065317034721375,
+      "after": 0.46531928579012555,
+      "reduction_pct": 34.14035300845127,
+      "better": 10,
+      "tied": 0,
+      "worse": 2
+    }
+  },
+  "experts": [
+    {
+      "layer": 7,
+      "expert": 205,
+      "klx": {
+        "projected": 0.6423543691635132
+      },
+      "encode": {
+        "projected": 0.4305773973464966
+      },
+      "refine": {
+        "projected": 0.42941945791244507
+      }
+    },
+    {
+      "layer": 15,
+      "expert": 380,
+      "klx": {
+        "projected": 0.7569809556007385
+      },
+      "encode": {
+        "projected": 0.44005104899406433
+      },
+      "refine": {
+        "projected": 0.4382833242416382
+      }
+    },
+    {
+      "layer": 23,
+      "expert": 229,
+      "klx": {
+        "projected": 0.820464551448822
+      },
+      "encode": {
+        "projected": 0.4648084044456482
+      },
+      "refine": {
+        "projected": 0.46343809366226196
+      }
+    },
+    {
+      "layer": 32,
+      "expert": 713,
+      "klx": {
+        "projected": 0.7746099829673767
+      },
+      "encode": {
+        "projected": 0.4203236401081085
+      },
+      "refine": {
+        "projected": 0.419272780418396
+      }
+    },
+    {
+      "layer": 42,
+      "expert": 303,
+      "klx": {
+        "projected": 0.41299325227737427
+      },
+      "encode": {
+        "projected": 0.4514921009540558
+      },
+      "refine": {
+        "projected": 0.4497983753681183
+      }
+    },
+    {
+      "layer": 50,
+      "expert": 440,
+      "klx": {
+        "projected": 0.4185701012611389
+      },
+      "encode": {
+        "projected": 0.4549027979373932
+      },
+      "refine": {
+        "projected": 0.45399415493011475
+      }
+    },
+    {
+      "layer": 57,
+      "expert": 195,
+      "klx": {
+        "projected": 0.5072454810142517
+      },
+      "encode": {
+        "projected": 0.46723923087120056
+      },
+      "refine": {
+        "projected": 0.4654695689678192
+      }
+    },
+    {
+      "layer": 66,
+      "expert": 418,
+      "klx": {
+        "projected": 0.6239368319511414
+      },
+      "encode": {
+        "projected": 0.4964965879917145
+      },
+      "refine": {
+        "projected": 0.4958074986934662
+      }
+    },
+    {
+      "layer": 74,
+      "expert": 699,
+      "klx": {
+        "projected": 0.8891764283180237
+      },
+      "encode": {
+        "projected": 0.4943597614765167
+      },
+      "refine": {
+        "projected": 0.49471309781074524
+      }
+    },
+    {
+      "layer": 80,
+      "expert": 391,
+      "klx": {
+        "projected": 0.895273745059967
+      },
+      "encode": {
+        "projected": 0.4977150857448578
+      },
+      "refine": {
+        "projected": 0.497334361076355
+      }
+    },
+    {
+      "layer": 86,
+      "expert": 672,
+      "klx": {
+        "projected": 0.8882222175598145
+      },
+      "encode": {
+        "projected": 0.4964297413825989
+      },
+      "refine": {
+        "projected": 0.4941164553165436
+      }
+    },
+    {
+      "layer": 92,
+      "expert": 485,
+      "klx": {
+        "projected": 0.8485525250434875
+      },
+      "encode": {
+        "projected": 0.48403245210647583
+      },
+      "refine": {
+        "projected": 0.4821842610836029
+      }
+    }
+  ]
+}

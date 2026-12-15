@@ -1,5 +1,7 @@
 # Fairforth prefill and 710 GB validation
 
+See [the hardware guide](HARDWARE.md) for the optional second encoder pass, matched task scores and context tests beyond 64K.
+
 Start with six real matrices on Linux. Only the last two stages need full weights. The [local results](results/prefill-710/README.md) cover CPU encoding and file integrity. We need GPU results for inference speed.
 
 ## 1. Check the encoder on CPU
