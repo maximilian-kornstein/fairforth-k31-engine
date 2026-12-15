@@ -107,6 +107,7 @@ static Encoded evaluate(const float *x, int m, unsigned cls, float rms, std::vec
     const int steps=m/V;
     for(int i=0;i<steps;++i) {
         auto *prev=back.data()+i*N;
+#if defined(FAIRFORTH_REFERENCE)
         for(int j=0;j<N;++j) {best[j]=cost[j]; prev[j]=j;}
         for(int t=N;t<1024;t+=N) {
             #pragma omp simd
@@ -115,6 +116,39 @@ static Encoded evaluate(const float *x, int m, unsigned cls, float rms, std::vec
                 if(candidate<best[j]) {best[j]=candidate; prev[j]=uint16_t(t+j);}
             }
         }
+#else
+        // Four independent minima shorten the dependency chain. Each quarter is
+        // contiguous. Strict comparisons in ascending order keep the first tie.
+        static_assert(256 % N == 0, "incompatible trellis width");
+        alignas(64) float mins[4][N];
+        alignas(64) uint16_t ids[4][N];
+        #pragma omp simd
+        for(int j=0;j<N;++j) {
+            for(int q=0;q<4;++q) {
+                mins[q][j]=cost[256*q+j];
+                ids[q][j]=uint16_t(256*q+j);
+            }
+        }
+        for(int t=N;t<256;t+=N) {
+            #pragma omp simd
+            for(int j=0;j<N;++j) {
+                for(int q=0;q<4;++q) {
+                    const int k=256*q+t+j;
+                    if(cost[k]<mins[q][j]) {
+                        mins[q][j]=cost[k];
+                        ids[q][j]=uint16_t(k);
+                    }
+                }
+            }
+        }
+        #pragma omp simd
+        for(int j=0;j<N;++j) {
+            int pick=0;
+            for(int q=1;q<4;++q) if(mins[q][j]<mins[pick][j]) pick=q;
+            best[j]=mins[pick][j];
+            prev[j]=ids[pick][j];
+        }
+#endif
         float z[V];
         for(int a=0;a<V;++a) z[a]=x[i*V+a]/rms;
         for(int j=0;j<N;++j) {

@@ -7393,10 +7393,9 @@ index 0000000..a8d46dc
 +// sha256 of the half table bytes (little endian): 3f25cd5035f3e86345e56a32ae37356726ed05219b5cbb0d67ddab54dfcffbb9
 diff --git a/ggml/src/ggml-cuda/f5t.cu b/ggml/src/ggml-cuda/f5t.cu
 new file mode 100644
-index 0000000..913788d
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/f5t.cu
-@@ -0,0 +1,1342 @@
+@@ -0,0 +1,1359 @@
 +// P2/K2/N1: GGML_OP_MUL_MAT_ID (and, N1, dense MUL_MAT) for F5T weights on CUDA. Only compiled with -DGGML_F5T_CUDA=ON
 +// (the whole file is guarded, since CMake globs ggml-cuda/*.cu). First compiled and run on a real GPU in the N1 sprint
 +// (RTX PRO 6000 Blackwell, CUDA 12.8, sm_120).
@@ -7686,23 +7685,39 @@ index 0000000..913788d
 +using f5t_tvm::tvm_chunk_split;
 +
 +void run_tvm(ggml_backend_cuda_context & ctx, const ggml_tensor * as, const ggml_tensor * b, const ggml_tensor * ids,
-+             ggml_tensor * dst, const BankInfo & bi, const uint8_t * bank_data, size_t slot_bytes) {
++             ggml_tensor * dst, const BankInfo & bi, const uint8_t * bank_data, size_t slot_bytes, int grouped = 1) {
 +    cudaStream_t stream = ctx.stream();
 +    const bool dense = ids == nullptr;
 +    const int d = (int) as->ne[0], m = (int) as->ne[1], E = dense ? 1 : (int) as->ne[2];
 +    const int T = dense ? (int) b->ne[1] : (int) ids->ne[1];
-+    const int R = dense ? 1 : (int) ids->ne[0];
++    const int routes = dense ? 1 : (int) ids->ne[0];
++    const int R = grouped * routes;
 +    if (i8_mode()) {
 +        GGML_ABORT("F5T bank %s: GGML_F5T_I8 (the int8 weight grid) has no TVM10 (F5T1 v3) path; unset GGML_F5T_I8", as->name);
 +    }
 +    if (m % f5t_gemv::strip != 0) GGML_ABORT("F5T bank %s: a TVM10 bank needs m %% 64 == 0 (m = %d)", as->name, m);
 +    if (T >= 2) {
 +        if (!(dense ? b->ne[2] == 1 : b->ne[2] == T)) GGML_ABORT("F5T bank %s: TVM10 batch layout not supported", as->name);
-+        for (int t = 0; t < T; ++t) {
++        // Keep the reduction shape of each token. Only flatten compact K3.1 views.
++        static const int requested = getenv("GGML_F5T_TVM_TILE") ? atoi(getenv("GGML_F5T_TVM_TILE")) : 1;
++        const bool shape = (d == 3584 && (m == 2560 || m == 3072)) ||
++                           (m == 3584 && (d == 2560 || d == 3072));
++        const bool eligible = requested > 1 && requested <= 16 && !dense && routes == 16 && shape &&
++                              tvm_pinned() && !getenv("GGML_F5T_TVM_NCH") &&
++                              (!getenv("GGML_F5T_FASTROT") || atoi(getenv("GGML_F5T_FASTROT")) != 0) &&
++                              ggml_is_contiguous(ids) && ggml_is_contiguous(b) && ggml_is_contiguous(dst) &&
++                              (b->ne[1] == 1 || b->ne[1] == routes) &&
++                              dst->ne[1] == routes && dst->ne[2] == T;
++        const int tile = eligible ? requested : 1;
++        if (tile > 1) {
++            static const int logged = fprintf(stderr, "ggml-f5t: CUDA TVM10 tile=%d\n", tile);
++            (void) logged;
++        }
++        for (int t = 0; t < T; t += tile) {
 +            ggml_tensor bt = token_view(b, dense ? 1 : 2, t), dt = token_view(dst, dense ? 1 : 2, t);
 +            if (dense) { run_tvm(ctx, as, &bt, nullptr, &dt, bi, bank_data, slot_bytes); continue; }
 +            ggml_tensor it = token_view(ids, 1, t);
-+            run_tvm(ctx, as, &bt, &it, &dt, bi, bank_data, slot_bytes);
++            run_tvm(ctx, as, &bt, &it, &dt, bi, bank_data, slot_bytes, std::min(tile, T - t));
 +        }
 +        return;
 +    }
@@ -7720,12 +7735,13 @@ index 0000000..913788d
 +        GGML_ABORT("F5T bank %s: TVM10 tables need %zu bytes of shared memory per block (device opt-in %zu)%s", as->name,
 +                   smem, (size_t) ggml_cuda_info().devices[dev].smpbo, t32 ? "; unset GGML_F5T_TVM_TAB32" : "");
 +    }
-+    GGML_ASSERT(R >= 1 && R <= 64);
++    GGML_ASSERT(routes >= 1 && routes <= 64 && grouped >= 1 && grouped <= 16);
 +    const int width = d & -d, epl = width / 32, q = d / width;
 +    const bool per_route_x = !dense && b->ne[1] != 1;
 +    static const bool fastrot = !getenv("GGML_F5T_FASTROT") || atoi(getenv("GGML_F5T_FASTROT")) != 0;
 +    const bool fast = fastrot && q <= 32 && epl >= 2 && epl <= 64 && rot_gather_smem(d, epl, q) <= 96 * 1024 &&
 +                      d <= rot_gather_max * rot_gather_threads;
++    GGML_ASSERT(grouped == 1 || (fast && tvm_pinned()));
 +    ggml_cuda_pool_alloc<int> idc(ctx.pool(), (size_t) R);
 +    ggml_cuda_pool_alloc<int> err(ctx.pool(), 1);
 +    if (dense) {
@@ -7752,7 +7768,7 @@ index 0000000..913788d
 +            cudaLaunchConfig_t cfg = {};
 +            cfg.gridDim = dim3(R); cfg.blockDim = dim3(rot_gather_threads); cfg.dynamicSmemBytes = fsmem; cfg.stream = stream;
 +            cfg.attrs = attr; cfg.numAttrs = pdl_on ? 1 : 0;
-+            CUDA_CHECK(cudaLaunchKernelEx(&cfg, kern, (const float *) b->data, rot.get(), bank_data, slot_bytes, idd, E, R,
++            CUDA_CHECK(cudaLaunchKernelEx(&cfg, kern, (const float *) b->data, rot.get(), bank_data, slot_bytes, idd, E, routes,
 +                                          d, width, norm, per_route_x, (const uint8_t *) nullptr, (size_t) 0, 0));
 +        };
 +        #define F5T_FASTROT(E) case E: rlaunch(f5t_rotate_gather_kernel<E>); break
@@ -7810,9 +7826,9 @@ index 0000000..913788d
 +        if (getenv("GGML_F5T_BAL_G")) G = std::max(1, atoi(getenv("GGML_F5T_BAL_G")));
 +        if (tvm_pinned()) {   // 41: shape-fixed chunks; G / upb follow the GPU but change no bit
 +            int nch = 1, C = d;
-+            tvm_chunk_split(R, m, d, nch, C);
++            tvm_chunk_split(routes, m, d, nch, C);
 +            const long long U = S * nch;
-+            const long long upb = f5t_tvm::tvm_chunk_upb(U, G);   // speed only (bit-neutral)
++            const long long upb = f5t_tvm::tvm_chunk_upb(U / grouped, G);   // speed only (bit-neutral)
 +            const long long Gc = (U + upb - 1) / upb;
 +            ggml_cuda_pool_alloc<float> cpart(ctx.pool(), (size_t) U * f5t_gemv::strip);
 +            cudaLaunchConfig_t cfg = {};
