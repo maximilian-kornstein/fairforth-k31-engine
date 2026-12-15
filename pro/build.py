@@ -146,7 +146,19 @@ def save_json(path, info):
     os.replace(stage, path)
 
 
-def bank(folder, dest, layer, proj, encoder, profile=None, layout=None):
+def identity(path):
+    s=path.stat()
+    return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
+
+
+def verify_source(path):
+    key=identity(path)
+    value=digest(path)
+    require(value==SOURCE_HASHES[path.name] and identity(path)==key, "source shard does not match pinned revision")
+    return key,value
+
+
+def bank(folder, dest, layer, proj, encoder, profile=None, layout=None, verified=None):
     src = folder/f"model-{layer+1:05d}-of-000096.safetensors"
     name = f"blk.{layer}.ffn_{proj}_exps.f5vb"
     dest.mkdir(exist_ok=True, parents=True)
@@ -154,7 +166,9 @@ def bank(folder, dest, layer, proj, encoder, profile=None, layout=None):
     require(bool(profile)==bool(layout), "missing layout or profile")
     sizes = layout.sizes if layout else [PROJ[proj][3]]*COUNT
     header = layout.header(proj) if layout else index(proj,sizes)
-    info = {"bank":name, "source_revision":SOURCE, "source_sha256":digest(src), "encoder_sha256":digest(encoder)}
+    key,sha = verify_source(src) if verified is None else verified
+    require(identity(src)==key,"source changed after verification")
+    info = {"bank":name, "source_revision":SOURCE, "source_sha256":sha, "encoder_sha256":digest(encoder)}
     if profile:
         info.update(profile=profile, index_sha256=hashlib.sha256(header).hexdigest())
     require(info["source_sha256"]==SOURCE_HASHES[src.name], "source shard does not match pinned revision")
@@ -171,12 +185,16 @@ def bank(folder, dest, layer, proj, encoder, profile=None, layout=None):
         require(progress["inputs"]==info, "changed input during resume")
         if path.exists() and not job.exists() and progress["complete"]==COUNT:
             os.replace(path,job)
-        require(job.exists(),"missing partial bank")
+        require(job.exists() or progress["complete"]==0,"missing partial bank")
     else:
-        with job.open("xb") as f:
-            f.write(header)
-        progress = dict(inputs=info, complete=0, prefix=digest(job))
+        require(not path.exists() and not job.exists(),"untracked bank data")
+        progress = dict(inputs=info, complete=0, prefix=hashlib.sha256(header).hexdigest())
         save_json(checkpoint,progress)
+    if progress["complete"]==0 and (not job.exists() or job.stat().st_size<HEADER):
+        with job.open("wb") as f:
+            f.write(header)
+            f.flush()
+            os.fsync(f.fileno())
     with src.open("rb") as f, job.open("r+b") as output, tempfile.TemporaryDirectory() as tmp:
         n = int.from_bytes(f.read(8),"little")
         require(0<n<64<<20, "invalid header size")
@@ -213,6 +231,7 @@ def bank(folder, dest, layer, proj, encoder, profile=None, layout=None):
                 progress.update(complete=i+1, prefix=prefix.hexdigest())
                 save_json(checkpoint,progress)
                 print(name,i+1,flush=True)
+    require(identity(src)==key and digest(encoder)==info["encoder_sha256"],"input changed during encoding")
     info["sha256"] = digest(job)
     require(info["sha256"]==prefix.hexdigest(),"bank readback failed")
     os.replace(job,path)
@@ -298,11 +317,11 @@ def plan(parts, layouts_by_name=None):
     return ledger
 
 
-def assemble(parts, banks, dest, profile=None):
+def assemble(parts, banks, dest, profile=None, resume=False):
     mapping = layouts(parts,profile) if profile else {}
     ledger=plan(parts,mapping)
     prefix = f"Fairforth-K31-{profile}-candidate" if profile else DEST
-    require(not dest.exists(),"choose a new output directory")
+    require(resume or not dest.exists(),"choose a new output directory")
     encoders=set()
     for name,v in ledger.items():
         info=json.loads((banks/(name+".json")).read_text())
@@ -322,13 +341,32 @@ def assemble(parts, banks, dest, profile=None):
     require(len(encoders)==1,"do not mix encoders")
     for _,checksum,part in SHARDS:
         require(digest(parts/part)==checksum,"original shard failed SHA-256")
-    dest.mkdir(parents=True)
-    with (dest/"SHA256SUMS.partial").open("x") as sums:
+    dest.mkdir(parents=True,exist_ok=resume)
+    manifest=dest/".assembly.json"
+    job=dict(profile=profile,encoder=next(iter(encoders)),parts=SHARDS,ledger=ledger)
+    if manifest.exists():
+        state=json.loads(manifest.read_text())
+        require(resume and state["job"]==job,"changed assembly inputs")
+    else:
+        require(not any(dest.iterdir()),"output directory is not empty")
+        state=dict(job=job,completed={})
+        save_json(manifest,state)
+    with (dest/"SHA256SUMS.partial").open("w") as sums:
         for i,(_,_,name) in enumerate(SHARDS,1):
             head,writes=replace_header(parts/name,i,ledger)
             out=dest/f"{prefix}-{i:05d}-of-00011.gguf"
             tmp=out.with_suffix(".partial")
-            with tmp.open("xb") as f, (parts/name).open("rb") as source:
+            if out.name in state["completed"]:
+                expected=state["completed"][out.name]
+                saved=out if out.exists() else tmp
+                require(saved.is_file() and digest(saved)==expected,"corrupt completed shard")
+                if saved==tmp:
+                    os.replace(tmp,out)
+                sums.write(f"{expected}  {out.name}\n")
+                continue
+            require(not out.exists() and not tmp.is_symlink(),"unexpected output file")
+            sha=hashlib.sha256(head)
+            with tmp.open("wb") as f, (parts/name).open("rb") as source:
                 f.write(head)
                 for off,tensor,length in writes:
                     is_bank=tensor in ledger
@@ -351,6 +389,7 @@ def assemble(parts, banks, dest, profile=None):
                             chunk=reader.read(min(length,8<<20))
                             require(chunk,"short tensor")
                             f.write(chunk)
+                            sha.update(chunk)
                             if is_bank:
                                 h.update(chunk)
                             length-=len(chunk)
@@ -359,8 +398,14 @@ def assemble(parts, banks, dest, profile=None):
                     finally:
                         if is_bank:
                             reader.close()
+                f.flush()
+                os.fsync(f.fileno())
+            expected=sha.hexdigest()
+            require(digest(tmp)==expected,"shard readback failed")
+            state["completed"][out.name]=expected
+            save_json(manifest,state)
             os.replace(tmp,out)
-            sums.write(f"{digest(out)}  {out.name}\n")
+            sums.write(f"{expected}  {out.name}\n")
     os.replace(dest/"SHA256SUMS.partial",dest/"SHA256SUMS")
 
 
