@@ -1,0 +1,52 @@
+{
+  "model": "fairforth-446",
+  "rig": "1x NVIDIA A40 46068 MiB, 1360 GiB container limit, 2003 GiB host, vast.ai, kit, override ffn_(gate|up|down)_shexp=CPU",
+  "context": 4096,
+  "threads": 0,
+  "batch": 16,
+  "gpu_layers": 99,
+  "cache_state_user_label": "warm",
+  "health_ready_seconds": 149.9,
+  "complete": true,
+  "tests": {
+    "parity": "complete",
+    "speed": "complete",
+    "tools": "complete",
+    "gsm8k": "complete"
+  },
+  "VmHWM_KiB": 823437896,
+  "VmSwap_KiB": 0,
+  "gpu_0_device_peak_MiB": 43877,
+  "gpu_1_device_peak_MiB": 0,
+  "pool_stats": [
+    {
+      "plans": 0,
+      "req": 13477370,
+      "hit": 980733,
+      "miss": 12496637,
+      "evict": 13451135,
+      "reloc": 980707,
+      "staged": 0,
+      "pf_copies": 1696372,
+      "pf_used": 955193,
+      "pf_cancelled": 741179,
+      "pf_stopped": 0,
+      "republish": 560,
+      "violations": 0,
+      "check_fail": 0,
+      "named": 2321296,
+      "abstained": 14470752,
+      "noise": 0,
+      "retarget": 0,
+      "reloc_inflight": 0
+    }
+  ],
+  "pool_settings": {
+    "PF": null,
+    "PF_TAU": null,
+    "PF_K": null,
+    "POOL_MB": null,
+    "SLAB_SLOTS": null,
+    "VERIFY_THREADS": null
+  }
+}

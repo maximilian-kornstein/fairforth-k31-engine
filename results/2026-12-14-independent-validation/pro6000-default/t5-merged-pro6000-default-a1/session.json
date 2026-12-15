@@ -1,0 +1,49 @@
+{
+  "model": "fairforth-446",
+  "rig": "1x NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition 97887 MiB, 1916 GiB container limit, 3992 GiB host, vast.ai, build",
+  "context": 4096,
+  "threads": 0,
+  "batch": 128,
+  "gpu_layers": 99,
+  "cache_state_user_label": "warm",
+  "health_ready_seconds": 837.805,
+  "complete": true,
+  "tests": {
+    "parity": "complete"
+  },
+  "VmHWM_KiB": 822924492,
+  "VmSwap_KiB": 0,
+  "gpu_0_device_peak_MiB": 560,
+  "nvidia_smi_incomplete": true,
+  "pool_stats": [
+    {
+      "plans": 0,
+      "req": 90627,
+      "hit": 52853,
+      "miss": 37774,
+      "evict": 32268,
+      "reloc": 21714,
+      "staged": 0,
+      "pf_copies": 4543,
+      "pf_used": 1747,
+      "pf_cancelled": 2796,
+      "pf_stopped": 0,
+      "republish": 4,
+      "violations": 0,
+      "check_fail": 0,
+      "named": 10444,
+      "abstained": 87108,
+      "noise": 0,
+      "retarget": 0,
+      "reloc_inflight": 0
+    }
+  ],
+  "pool_settings": {
+    "PF": null,
+    "PF_TAU": null,
+    "PF_K": null,
+    "POOL_MB": null,
+    "SLAB_SLOTS": null,
+    "VERIFY_THREADS": null
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "mode": "parity",
+  "models": [
+    "fairforth-446",
+    "fairforth-446"
+  ],
+  "result": {
+    "generated_ids_matched": 48,
+    "max_abs_top_logprob_delta": 0,
+    "pass": true
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "protocol": 2,
+  "model": "fairforth-446",
+  "mode": "gsm8k",
+  "os": "Linux",
+  "arch": "x86_64",
+  "rig": "1x NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition 97887 MiB, 1916 GiB container limit, 3992 GiB host, vast.ai, build",
+  "client_patch_sha256": "e3b025bd7f9d8f44c0573845b17cda735a815ff1662c862902b5d342b16e6a28",
+  "dataset_sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+  "subset": "first N",
+  "n": 20,
+  "full_split": false,
+  "correct": 19,
+  "results": [
+    {
+      "index": 0,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 1,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 2,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 3,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 4,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 5,
+      "correct": false,
+      "unscored_format_or_cutoff": true
+    },
+    {
+      "index": 6,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 7,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 8,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 9,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 10,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 11,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 12,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 13,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 14,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 15,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 16,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 17,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 18,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    },
+    {
+      "index": 19,
+      "correct": true,
+      "unscored_format_or_cutoff": false
+    }
+  ]
+}

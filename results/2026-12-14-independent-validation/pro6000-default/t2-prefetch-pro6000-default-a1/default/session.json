@@ -1,0 +1,49 @@
+{
+  "model": "default",
+  "rig": "1x NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition 97887 MiB, 1916 GiB container limit, 3992 GiB host, vast.ai, build",
+  "context": 4096,
+  "threads": 0,
+  "batch": 128,
+  "gpu_layers": 99,
+  "cache_state_user_label": "unknown",
+  "health_ready_seconds": 721.306,
+  "complete": true,
+  "tests": {
+    "parity": "complete",
+    "speed": "complete"
+  },
+  "VmHWM_KiB": 822923084,
+  "VmSwap_KiB": 0,
+  "gpu_0_device_peak_MiB": 89244,
+  "pool_stats": [
+    {
+      "plans": 0,
+      "req": 917703,
+      "hit": 498599,
+      "miss": 419104,
+      "evict": 448349,
+      "reloc": 313698,
+      "staged": 0,
+      "pf_copies": 121057,
+      "pf_used": 36516,
+      "pf_cancelled": 84541,
+      "pf_stopped": 0,
+      "republish": 107,
+      "violations": 0,
+      "check_fail": 0,
+      "named": 649192,
+      "abstained": 2239512,
+      "noise": 0,
+      "retarget": 0,
+      "reloc_inflight": 0
+    }
+  ],
+  "pool_settings": {
+    "PF": "1",
+    "PF_TAU": "0.5",
+    "PF_K": "16",
+    "POOL_MB": null,
+    "SLAB_SLOTS": null,
+    "VERIFY_THREADS": null
+  }
+}

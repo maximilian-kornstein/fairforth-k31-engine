@@ -1,0 +1,72 @@
+{
+  "complete": true,
+  "order": [
+    "default",
+    "off",
+    "early",
+    "repeat"
+  ],
+  "reference": "default",
+  "comparisons": {
+    "off": {
+      "parity": {
+        "generated_ids_matched": 48,
+        "max_abs_top_logprob_delta": 0,
+        "pass": true
+      },
+      "speed": {
+        "median_prompt_tps": [
+          15.100396698038724,
+          14.448076561712206
+        ],
+        "median_generation_tps": [
+          4.954533958395257,
+          5.838074700418278
+        ]
+      }
+    },
+    "early": {
+      "parity": {
+        "generated_ids_matched": 48,
+        "max_abs_top_logprob_delta": 0,
+        "pass": true
+      },
+      "speed": {
+        "median_prompt_tps": [
+          15.100396698038724,
+          16.743980032280565
+        ],
+        "median_generation_tps": [
+          4.954533958395257,
+          3.157459993987401
+        ]
+      }
+    },
+    "repeat": {
+      "parity": {
+        "generated_ids_matched": 48,
+        "max_abs_top_logprob_delta": 0,
+        "pass": true
+      },
+      "speed": {
+        "median_prompt_tps": [
+          15.100396698038724,
+          14.993370850925041
+        ],
+        "median_generation_tps": [
+          4.954533958395257,
+          4.879948464670229
+        ]
+      }
+    }
+  },
+  "server_sha256": "313590a85520cafadfc8ee4adfed369e1598d560904a231d9640a3d5a5b69c7a",
+  "first_file_bytes": {
+    "default": 44912888256,
+    "off": 44912888256,
+    "early": 44912888256,
+    "repeat": 44912888256
+  },
+  "all_parity_pass": true,
+  "pool_observed": true
+}
