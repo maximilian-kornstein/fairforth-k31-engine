@@ -1,0 +1,7 @@
+{
+  "type": "plugin",
+  "runner": "node",
+  "owner": "maximilian-kornstein",
+  "name": "fairforth-local",
+  "revision": 1
+}

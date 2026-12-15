@@ -1,6 +1,6 @@
 # Linux x86-64 · NVIDIA sm_86 preview
 
-Compiled for the A40 and RTX 3090 class. Use an x86-64 CPU with AVX2, F16C, BMI2 and FMA, glibc 2.38 or newer, libstdc++ with GLIBCXX_3.4.32, libgomp1 and an NVIDIA driver compatible with CUDA 12.8 (570 or newer recommended). The Docker image supplies the Linux user libraries. The host supplies the NVIDIA driver. No V100, Mac or multi-GPU claim is implied by this package. This is an unsigned test build. GPU generation is unverified.
+Compiled for the A40 and RTX 3090 class. Use an x86-64 CPU with AVX2, F16C, BMI2 and FMA, glibc 2.38 or newer, libstdc++ with GLIBCXX_3.4.32, libgomp1 and an NVIDIA driver compatible with CUDA 12.8 (570 or newer recommended). The Docker image supplies the Linux user libraries. The host supplies the NVIDIA driver. No V100, Mac or multi-GPU claim is implied by this package. This is an unsigned test build. The A40 configuration below generated replies with the published shards.
 
 ## Install
 
@@ -15,14 +15,14 @@ sha256sum -c SHA256SUMS
 
 ## Start without a merge
 
-Use a host with ample RAM. A 768 GiB or larger host provides room to test the 446 GB model. The original run used a 2 TB host. For a new download, budget over 447 GB free just for the parts, plus space for temporary files and the runtime. If you already have the parts, point to their directory. No model data is included.
+Use a host with ample RAM. Peak process RSS on the A40 was 785.3 GiB. Leave additional host memory for the OS. For a new download, budget over 447 GB free just for the parts, plus space for temporary files and the runtime. If you already have the parts, point to their directory. No model data is included.
 
 ```bash
 hf download maxkornstein/Fairforth-K3.1 --revision d76b8a7015b32d186adf1753cc6931cf36ab4db1 --include 'Kimi-K3.1-Pro-B450-mmA-TVM10-*-of-00011.gguf' --local-dir weights
-./run.sh --verify weights && ./run.sh weights -c 4096 -b 128 -ub 128
+./run.sh --verify weights && CUDA_VISIBLE_DEVICES=0 ./run.sh weights -c 4096 -b 16 -ub 16 -ot 'ffn_(gate|up|down)_shexp=CPU'
 ```
 
-The optional full hash pass reads 446 GB. Use `./run.sh --check weights` for a size check only. The launcher defaults to a single slot at 16,384 tokens. Pass `-c 4096 -b 128 -ub 128` after the directory for a smaller smoke test. To use a joined file, run `./run.sh /path/to/k31.gguf`. The server listens locally on port 8080.
+The optional full hash pass reads 446 GB. Use `./run.sh --check weights` for a size check only. The launcher defaults to a single slot at 16,384 tokens. Keep batch 16 and the CPU override on the A40. The server listens locally on port 8080.
 
 ## Docker
 
@@ -34,10 +34,10 @@ Requires NVIDIA Container Toolkit. Build from the extracted binary kit after run
 
 ```bash
 docker build -t fairforth-k31:sm86-preview .
-docker run --rm --gpus all --user "$(id -u):$(id -g)" -p 127.0.0.1:8080:8080 -v "$PWD/weights:/weights:ro" fairforth-k31:sm86-preview
+docker run --rm --gpus device=0 --user "$(id -u):$(id -g)" -p 127.0.0.1:8080:8080 -v "$PWD/weights:/weights:ro" fairforth-k31:sm86-preview /weights --host 0.0.0.0 -c 4096 -b 16 -ub 16 -ot 'ffn_(gate|up|down)_shexp=CPU'
 ```
 
-For a size-only check append `--check /weights` to the command. For smaller batches append `/weights --host 0.0.0.0 -c 4096 -b 128 -ub 128`. Use a directory of actual files. Symlinks to a cache outside the mount will not resolve.
+For a size-only check replace everything after the image name with `--check /weights`. Use a directory of actual files. Symlinks to a cache outside the mount will not resolve.
 
 ## Build details
 
