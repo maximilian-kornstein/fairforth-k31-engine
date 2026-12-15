@@ -7,11 +7,15 @@ import hashlib
 import http.client
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import select
+import socket
 import sys
+import threading
 from pathlib import Path
 
 MODEL = "fairforth:446"
 MAX_BODY = 8 * 1024 * 1024
+FOREVER = "2100-01-01T00:00:00Z"
 OPTIONS = {
     "temperature",
     "top_p",
@@ -207,6 +211,21 @@ def results(response, stream, chat, model):
     yield final
 
 
+def watch(client, upstream, finished):
+    """Close the llama-server request when the client disconnects, so the server cancels it.
+
+    llama-server sends nothing while it reads a prompt and nothing before a non-streamed reply,
+    so a failed write to the client would notice too late.
+    """
+    while not finished.wait(0.5):
+        try:
+            if select.select([client], [], [], 0)[0] and not client.recv(1, socket.MSG_PEEK):
+                upstream.shutdown(socket.SHUT_RDWR)
+                return
+        except (OSError, ValueError):  # closed sockets, or select() limits on huge descriptors
+            return
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # avoid recording prompts and headers
@@ -231,9 +250,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, b"Ollama is running", "text/plain")
             if path == "/api/version":
                 return self.send(200, {"version": "0.1.0-fairforth"})
-            if path in ("/api/tags", "/api/ps"):
-                record = self.server.record
-                return self.send(200, {"models": [record]})
+            if path == "/api/tags":
+                return self.send(200, {"models": [self.server.record]})
+            if path == "/api/ps":
+                # Loaded until llama-server stops. An expiry in the past reads as "Stopping...".
+                running = dict(
+                    self.server.record, expires_at=FOREVER, context_length=self.server.context
+                )
+                return self.send(200, {"models": [running]})
         elif path in ("/api/show", "/api/chat", "/api/generate"):
             require(not self.headers.get("Transfer-Encoding"), "chunked input unsupported")
             size = int(self.headers.get("Content-Length", 0))
@@ -257,8 +281,15 @@ class Handler(BaseHTTPRequestHandler):
                     200, dict(model=name, created_at=now(), done=True, done_reason="load")
                 )
             route, data = translate(req, chat, self.server.upstream)
-            conn = http.client.HTTPConnection("127.0.0.1", self.server.backend, timeout=1800)
+            conn = http.client.HTTPConnection("127.0.0.1", self.server.backend, timeout=10)
+            finished = threading.Event()
             try:
+                conn.connect()
+                # Long prompts can take over an hour to read. Wait for as long as the client does.
+                conn.sock.settimeout(None)
+                threading.Thread(
+                    target=watch, args=(self.connection, conn.sock, finished), daemon=True
+                ).start()
                 conn.request("POST", route, json.dumps(data), {"Content-Type": "application/json"})
                 response = conn.getresponse()
                 if response.status != 200:
@@ -276,6 +307,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(json.dumps(chunk).encode() + b"\n")
                 return
             finally:
+                finished.set()
                 conn.close()
         self.send(404, {"error": "this adapter does not manage models"})
 
@@ -299,17 +331,21 @@ class Handler(BaseHTTPRequestHandler):
                 if type(e) is ValueError
                 else "invalid request or llama-server response"
             }
-            if self.streaming:
-                self.wfile.write(json.dumps(error).encode() + b"\n")
-            else:
-                self.send(400 if isinstance(e, (KeyError, ValueError, TypeError)) else 502, error)
+            try:
+                if self.streaming:
+                    self.wfile.write(json.dumps(error).encode() + b"\n")
+                else:
+                    code = 400 if isinstance(e, (KeyError, ValueError, TypeError)) else 502
+                    self.send(code, error)
+            except OSError:
+                pass  # the client already disconnected
 
     do_GET = do_POST = do_HEAD = handle_request
 
 
 def identify(server, model, props, test_model):
     server.upstream = model["id"]
-    ctx = props["default_generation_settings"]["n_ctx"]
+    ctx = server.context = props["default_generation_settings"]["n_ctx"]
     meta = model["meta"]
     if test_model:
         name = "control:latest"

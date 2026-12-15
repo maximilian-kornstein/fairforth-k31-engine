@@ -2,6 +2,7 @@ import http.client
 import io
 import json
 from pathlib import Path
+import socket
 import struct
 import tempfile
 import threading
@@ -107,10 +108,10 @@ class ClientTests(unittest.TestCase):
             thread.start()
             try:
 
-                def get(headers):
+                def get(headers, path="/api/tags"):
                     conn = http.client.HTTPConnection(*server.server_address, timeout=2)
                     try:
-                        conn.request("GET", "/api/tags", headers=headers)
+                        conn.request("GET", path, headers=headers)
                         r = conn.getresponse()
                         return r.status, json.load(r)
                     finally:
@@ -119,9 +120,58 @@ class ClientTests(unittest.TestCase):
                 self.assertEqual(get({"Origin": "https://example.org"})[0], 403)
                 self.assertEqual(get({"Host": "example.org"})[0], 403)
                 self.assertEqual(get({})[1]["models"][0]["size"], 446102563712)
+                (running,) = get({}, "/api/ps")[1]["models"]
+                self.assertEqual(running["expires_at"], bridge.FOREVER)
+                self.assertEqual(running["context_length"], 4096)
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_client_disconnect_cancels_upstream(self):
+        props = {"default_generation_settings": {"n_ctx": 4096}}
+        meta = {"n_params": 1, "ftype": "Q4_0", "size": 1}
+        for extra in [{}, {"tools": [{"type": "function", "function": {"name": "f"}}]}]:
+            with (
+                bridge.ThreadingHTTPServer(("127.0.0.1", 0), bridge.Handler) as server,
+                socket.create_server(("127.0.0.1", 0)) as upstream,
+            ):
+                bridge.identify(server, {"id": "control", "meta": meta}, props, True)
+                server.backend = upstream.getsockname()[1]
+                received, closed = threading.Event(), threading.Event()
+
+                def silent_upstream():
+                    # Like llama-server reading a long prompt: accept, then send nothing.
+                    conn, _ = upstream.accept()
+                    with conn:
+                        conn.settimeout(10)
+                        received.set()
+                        while conn.recv(4096):
+                            pass
+                        closed.set()
+
+                threads = [
+                    threading.Thread(target=silent_upstream, daemon=True),
+                    threading.Thread(target=server.serve_forever, daemon=True),
+                ]
+                for t in threads:
+                    t.start()
+                try:
+                    body = json.dumps(
+                        dict(model="control", messages=[dict(role="user", content="hi")], **extra)
+                    ).encode()
+                    port = server.server_address[1]
+                    with socket.create_connection(server.server_address) as client:
+                        client.sendall(
+                            b"POST /api/chat HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n" % port
+                            + b"Content-Length: %d\r\n\r\n" % len(body)
+                            + body
+                        )
+                        self.assertTrue(received.wait(5))
+                    self.assertTrue(closed.wait(5), "upstream request outlived its client")
+                finally:
+                    server.shutdown()
+                    for t in threads:
+                        t.join(10)
 
 
 class ExportTests(unittest.TestCase):
@@ -178,3 +228,24 @@ class ExportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "hash mismatch"):
                 stock.export([part], Path(tmp), Path(tmp), "Q4_0")
             self.assertEqual(list(Path(tmp).iterdir()), [path])
+
+    def test_interrupted_finish(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(stock, "Converter"),
+            patch.object(stock.build, "layouts", return_value={}),
+            patch.object(stock.subprocess, "run") as probe,
+        ):
+            out = Path(tmp)
+            part = stock.Part(out / "input", "", "test.gguf", b"header", [], 6)
+            # Linked into place without a stamp, then a stamp without its shard.
+            for present in ["test.gguf", "test.sha256"]:
+                (out / present).write_bytes(b"output")
+                with self.assertRaisesRegex(ValueError, "move it, test.sha256 and any"):
+                    stock.export([part], out, out, "Q4_0")
+                (out / present).unlink()
+            (out / "test.gguf").write_bytes(b"output")
+            (out / "test.sha256").write_text(stock.build.digest(out / "test.gguf") + "\n")
+            stock.export([part], out, out, "Q4_0")  # a complete pair is reused
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["test.gguf", "test.sha256"])
+            probe.assert_called_once()

@@ -180,14 +180,17 @@ def export(output, parts, directory, fmt, jobs=1):
     for part in output:
         dest = directory / part.dest
         stamp = dest.with_suffix(".sha256")
+        stage = dest.with_suffix(".partial")
         if dest.exists() or stamp.exists():
+            # An interruption between linking and stamping leaves one of the pair missing.
             require(
-                dest.stat().st_size == part.size
+                dest.is_file()
+                and stamp.is_file()
+                and dest.stat().st_size == part.size
                 and stamp.read_text().strip() == build.digest(dest),
-                f"cannot reuse {dest}",
+                f"cannot reuse {dest}: move it, {stamp.name} and any {stage.name} aside and rerun",
             )
         else:
-            stage = dest.with_suffix(".partial")
             require(not stage.exists(), f"move aside unfinished shard before retrying: {stage}")
             todo.append(part)
     require(

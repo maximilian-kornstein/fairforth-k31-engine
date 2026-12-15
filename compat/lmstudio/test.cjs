@@ -42,6 +42,34 @@ test("missing finish or terminator", async () => {
 test("unsupported tools", async () => {
   await assert.rejects(run([{}]), /text only/);
 });
+test("cancellation closes the server stream", async () => {
+  const http = require("node:http");
+  let closed;
+  const disconnected = new Promise(resolve => { closed = resolve; });
+  const server = http.createServer((req, res) => {
+    if (req.url.endsWith("/models")) return res.end(JSON.stringify({data:[{id:"control"}]}));
+    res.writeHead(200, {"Content-Type": "text/event-stream"});
+    res.write('data: {"choices":[{"delta":{"content":"a"}}]}\n\n');
+    res.on("close", closed);  // never finishes unless the client disconnects
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  global.fetch = (url, opts) => realFetch(url.replace(":8080/", ":" + port + "/"), opts);
+  try {
+    let execute;
+    await main({ withGenerator(fn) { execute = fn; } });
+    const abort = new AbortController();
+    await assert.rejects(execute({
+      abortSignal: abort.signal,
+      getToolDefinitions: () => [],
+      fragmentGenerated() { abort.abort(); },
+    }, history), { name: "AbortError" });
+    await disconnected;
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
 test("live local server", { skip: !process.env.FAIRFORTH_TEST_PORT }, async () => {
   const port = Number(process.env.FAIRFORTH_TEST_PORT);
   global.fetch = (url, opts) => realFetch(url.replace(":8080/", ":" + port + "/"), opts);
