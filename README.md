@@ -1,5 +1,7 @@
 # Fairforth K3.1 engine
 
+**Validation branch** · [Start with the small prefill and 710 GB checks](PREFILL-710.md)
+
 Run [Fairforth K3.1](https://huggingface.co/maxkornstein/Fairforth-K3.1), a 446 GB compression of Moonshot AI’s Kimi K3.1 Pro. This patch adds a decoder for the custom TVM10 expert records that stock llama.cpp, Ollama and LM Studio cannot load.
 
 [Preview downloads](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/tag/engine-preview-1) · [Hardware planner](https://github.com/maximilian-kornstein/fairforth-k31-engine/releases/download/engine-preview-1/Fairforth-planner.html) · [Benchmarks and feedback](TESTING.md) · [446 and 710 GB experiments](pro/README.md)

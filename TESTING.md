@@ -56,13 +56,13 @@ The file has 395.54 GB of routed banks. With 16 of 896 experts selected per laye
 
 ## First session on a large-memory Linux host
 
-A single NVIDIA A40 48 GB with 768 GiB or more host memory is a **planning target** for the published build. The original host had 2 TB. Check the actual container memory limit, available disk and GPU before transferring weights. Starting from scratch requires about an hour at 1 Gbps just to transfer the parts. Try a host with local weights first. Do not use GPU VRAM alone to size this job.
+A single NVIDIA A40 48 GB with at least 900 GiB of available host memory is a **planning target** for the published build. The [independent test](results/2026-12-14-independent-validation/RESULTS.md) peaked at 785.3 GiB of process RSS. The 900 GiB figure includes estimated headroom. Check the actual container memory limit, available disk and GPU before transferring weights. Starting from scratch requires about an hour at 1 Gbps just to transfer the parts. Try a host with local weights first. Do not use GPU VRAM alone to size this job.
 
 After downloading the parts, use the source or Linux binary kit. Run from its root. The example assumes an A40. Adjust the label for your hardware. The launcher defaults to port 18080 under the trial runner. It starts and stops its own server. Use a new output directory for each run.
 
 ```bash
 ./run.sh --check weights
-python3 trial.py reports/direct weights --model fairforth-446 --rig "A40 48GB" --ctx 4096
+CUDA_VISIBLE_DEVICES=0 python3 trial.py reports/direct weights --model fairforth-446 --rig "A40 48GB" --ctx 4096 --shared-cpu --batch 16
 ```
 
 For an integrity check, use `./run.sh --verify weights`. Reading the files can warm the disk cache. Record that when measuring startup. To label a known cold or warm run, add `--cache-state cold` or `--cache-state warm`. Never drop system caches on a shared host. Time to first successful /health is measured separately from generation. The default load timeout is 3,600 seconds. Increase `--load-timeout` if storage is slow.
@@ -74,7 +74,7 @@ Each session leaves a local server log, a JSON file per test and `session.json`.
 If you already have both layouts, run on the same hardware and settings. There is no need to create a second copy just to give feedback.
 
 ```bash
-python3 trial.py reports/merged k31.gguf --model fairforth-446 --rig "A40 48GB" --ctx 4096 --tests parity
+CUDA_VISIBLE_DEVICES=0 python3 trial.py reports/merged k31.gguf --model fairforth-446 --rig "A40 48GB" --ctx 4096 --shared-cpu --batch 16 --tests parity
 python3 compare.py reports/merged/parity.json reports/direct/parity.json
 ```
 
@@ -90,7 +90,7 @@ python3 trial.py reports/fairforth32 weights --model fairforth-446 --ctx 32768 -
 python3 trial.py reports/fairforth64 weights --model fairforth-446 --ctx 65536 --tests context
 ```
 
-Use `--batch` for both batch sizes (default 128), `--threads` for a fixed CPU count and `--gpu-layers` to change the default 99. For another compatible llama.cpp model, replace the weights directory with its first file and supply `--server /path/to/llama-server`. Ensure the binary can resolve its shared libraries. For a running Docker server, use the individual client commands below from the host.
+Use `--batch` for both batch sizes (default 128), `--ubatch` for a smaller physical microbatch, `--threads` for a fixed CPU count and `--gpu-layers` to change the default 99. For another compatible llama.cpp model, replace the weights directory with its first file and supply `--server /path/to/llama-server`. Ensure the binary can resolve its shared libraries. For a running Docker server, use the individual client commands below from the host.
 
 ## Run against a local server
 

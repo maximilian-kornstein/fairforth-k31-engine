@@ -58,6 +58,8 @@ def run(args):
                "--rig",args.rig,"--dataset",args.dataset,"--tests",*args.tests]
         for k in ("ctx","port","threads","gpu_layers","batch","count","load_timeout","prompt_tokens"):
             cmd.extend(["--"+k.replace("_","-"),str(getattr(args,k))])
+        if getattr(args,"shared_cpu",False):
+            cmd.append("--shared-cpu")
         if getattr(args,"ubatch",None) is not None:
             cmd.extend(["--ubatch",str(args.ubatch)])
         subprocess.run(cmd,env=env,check=True)
@@ -97,6 +99,7 @@ if __name__=="__main__":
     p.add_argument("--ctx",type=int,choices=[4096,16384,32768,65536],default=4096)
     p.add_argument("--port",type=int,default=18080)
     p.add_argument("--threads",type=int,default=0)
+    p.add_argument("--shared-cpu",action="store_true",help="place shared expert projections on CPU")
     p.add_argument("--gpu-layers",type=int,default=99)
     p.add_argument("--ubatch",type=int,help="physical microbatch, defaults to --batch")
     p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)

@@ -19,11 +19,14 @@ int main(int argc, char ** argv) {
     const bool down = std::string(argv[2]) == "down";
     const int d = h.d, m = h.m, T = std::stoi(argv[3]), R = 16;
     if ((T != 17 && T != 128) || (d != 3584 && m != 3584)) return 4;
-    if (auto reason = check_record(rec.data(), rec.size(), m, d, m, d, down)) {
+    if (auto reason = check_record(rec.data(), rec.size(), down ? 3584 : 3072, down ? 3072 : 3584, m, d, down)) {
         std::cerr << reason << "\n";
         return 5;
     }
     fold_gain(rec.data());
+#ifdef CHECK_RECORD_ONLY
+    return 0;
+#else
     auto gpu = ggml_backend_cuda_init(0);
     if (!gpu) return 6;
     auto ctx = ggml_init({4*1024*1024, nullptr, true});
@@ -56,4 +59,5 @@ int main(int argc, char ** argv) {
     ggml_free(ctx);
     ggml_backend_free(gpu);
     return std::cout.good()?0:11;
+#endif
 }

@@ -90,6 +90,7 @@ def main():
     p.add_argument("--dataset",type=Path,default=Path("test.jsonl"))
     p.add_argument("--count",type=int,default=20)
     p.add_argument("--threads",type=int,default=0,help="0 uses the server default")
+    p.add_argument("--shared-cpu",action="store_true",help="place shared expert projections on CPU")
     p.add_argument("--gpu-layers",type=int,default=99)
     p.add_argument("--ubatch",type=int,help="physical microbatch, defaults to --batch")
     p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)
@@ -116,10 +117,12 @@ def main():
         cmd=["bash",str(ROOT/"run.sh"),str(a.weights)]
     cmd.extend(["--host","127.0.0.1","--port",str(a.port),"--alias",a.model,"-ngl",str(a.gpu_layers),
                 "-c",str(a.ctx),"-b",str(a.batch),"-ub",str(a.ubatch)])
+    if a.shared_cpu:
+        cmd.extend(["-ot","ffn_(gate|up|down)_shexp=CPU"])
     if a.threads > 0:
         cmd.extend(["-t",str(a.threads),"-tb",str(a.threads)])
     a.output.mkdir(parents=True,exist_ok=False)
-    stats=dict(model=a.model,rig=a.rig,context=a.ctx,threads=a.threads,batch=a.batch,ubatch=a.ubatch,prompt_tokens=a.prompt_tokens,gpu_layers=a.gpu_layers,
+    stats=dict(shared_cpu=a.shared_cpu,model=a.model,rig=a.rig,context=a.ctx,threads=a.threads,batch=a.batch,ubatch=a.ubatch,prompt_tokens=a.prompt_tokens,gpu_layers=a.gpu_layers,
                cache_state_user_label=a.cache_state,health_ready_seconds=None,complete=False,tests={})
     with (a.output/"server.log").open("w") as logs:
         start=time.monotonic()

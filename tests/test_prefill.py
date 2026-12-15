@@ -16,6 +16,10 @@ class PrefillChecks(unittest.TestCase):
         self.assertTrue(all(r[2]<=r[1] for r in runs))
         self.assertIn(("prompt_only",128,128,16,1,2),runs)
 
+    def test_a40_fixed(self):
+        runs=list(prefill.schedule(512,False,16))
+        self.assertEqual([r[1:4] for r in runs],[(16,16,1),(16,16,16),(16,16,1)])
+
     def test_long_prompt(self):
         def post(path,data):
             if path=="/tokenize":

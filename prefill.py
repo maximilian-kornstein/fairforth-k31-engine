@@ -11,17 +11,17 @@ from compare import compare
 from trial import ROOT, save
 
 
-def schedule(prompt, sweep):
+def schedule(prompt, sweep, batch=128):
     # name, logical batch, physical batch, tile, prefetch, minimum prefetch tokens
-    baseline = (128,128,1,1,1)
+    baseline = (batch,batch,1,1,1)
     yield "baseline", *baseline
-    yield "grouped",128,128,16,1,1
+    yield "grouped",batch,batch,16,1,1
     if sweep:
-        for ub in (128,256,512,1024,2048):
-            if ub<=prompt:
+        for ub in (16,32,64,128,256,512,1024,2048):
+            if batch<=ub<=prompt:
                 yield f"ub{ub}",prompt,ub,16,1,1
-        yield "off",128,128,16,0,1
-        yield "prompt_only",128,128,16,1,2
+        yield "off",batch,batch,16,0,1
+        yield "prompt_only",batch,batch,16,1,2
     yield "repeat", *baseline
 
 
@@ -45,14 +45,16 @@ def assess(ref, run):
 
 
 def run(a):
+    if a.gpu_layers<=0:
+        raise ValueError("CUDA layers required")
     a.output.mkdir(parents=True,exist_ok=False)
     server=a.server.resolve()
     report=dict(complete=False,server_sha256=hashlib.sha256(server.read_bytes()).hexdigest(),
-                prompt_tokens=a.prompt_tokens, runs={})
+                prompt_tokens=a.prompt_tokens, shared_cpu=a.shared_cpu, runs={})
     target=a.output/"summary.json"
     save(target,report)
     ref=None
-    for name,b,ub,tile,pf,minimum in schedule(a.prompt_tokens,a.sweep):
+    for name,b,ub,tile,pf,minimum in schedule(a.prompt_tokens,a.sweep,a.batch):
         dest=a.output/name
         env=dict(os.environ,GGML_F5T_TVM_TILE=str(tile),LLAMA_F5VB_PF=str(pf),
                  LLAMA_F5VB_PF_MIN_TOKENS=str(minimum), LLAMA_F5VB_PF_NOISE="0",
@@ -60,6 +62,8 @@ def run(a):
         cmd=[sys.executable,ROOT/"trial.py",dest,a.weights,"--server",server,"--model","fairforth",
              "--prompt-tokens",str(a.prompt_tokens),"--batch",str(b),"--ubatch",str(ub),
              "--threads",str(a.threads),"--gpu-layers",str(a.gpu_layers),"--port",str(a.port)]
+        if a.shared_cpu:
+            cmd.append("--shared-cpu")
         subprocess.run(cmd,env=env,check=True)
         data={k:json.loads((dest/(k+".json")).read_text()) for k in ("session","speed","parity")}
         stats=data["session"]["pool_stats"]
@@ -87,7 +91,10 @@ if __name__=="__main__":
     p.add_argument("--server",type=Path,required=True)
     p.add_argument("--threads",type=int,default=0)
     p.add_argument("--port",type=int,default=18080)
+    p.add_argument("--batch",type=int,choices=(16,32,64,128,256,512),default=128)
+    p.add_argument("--shared-cpu",action="store_true",help="place shared expert projections on CPU")
     p.add_argument("--gpu-layers",type=int,default=99)
     p.add_argument("--prompt-tokens",type=int,choices=(512,1024,2048),default=512)
     p.add_argument("--sweep",action="store_true")
-    run(p.parse_args())
+    args=p.parse_args()
+    run(args)
