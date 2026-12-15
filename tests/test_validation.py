@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from compare import compare
 from field_test import chain, check_context, ProbeError
-from validation import kl, scorecard, tasks
+from validation import kl, scorecard, tasks, template
 
 
 class LengthChecks(unittest.TestCase):
@@ -55,6 +55,33 @@ class LengthChecks(unittest.TestCase):
 
 
 class BenchChecks(unittest.TestCase):
+    def test_only_verified_template(self):
+        key=b"tokenizer.chat_template"
+        data=(b"GGUF\x03\0\0\0"+struct.pack("<Q",len(key))+key+struct.pack("<IQ",8,3)+b"abc")
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"test"
+            path.write_bytes(data)
+            with self.assertRaises(ValueError):
+                template.extract(path)
+            with patch.object(template,"SOURCE_SHA",tasks.digest("abc")):
+                self.assertEqual(template.extract(path),b"abc")
+                path.write_bytes(data[:-1])
+                with self.assertRaises(ValueError):
+                    template.extract(path)
+
+    def test_template_check_before_generation(self):
+        def post(route,body):
+            self.assertEqual(route,"/apply-template")
+            self.assertEqual(body["messages"][0]["content"],template.PROBE)
+            return {"prompt":"rendered"}
+        with self.assertRaises(ValueError):
+            template.check_server("wrong",post)
+        with patch.object(template,"SERVER_SHA",tasks.digest("template")):
+            with self.assertRaises(ValueError):
+                template.check_server("template",post)
+            with patch.object(template,"PROMPT_SHA",tasks.digest("rendered")):
+                self.assertEqual(template.check_server("template",post),tasks.digest("rendered"))
+
     def test_kl(self):
         values=kl.parse("Mean    KLD: -0.000000 ± 0.000000\nSame top p: 100.000 ± 0.000 %")
         self.assertEqual(values["mean_kl"],0)
@@ -104,7 +131,8 @@ class BenchChecks(unittest.TestCase):
 
     def test_order_and_cutoffs(self):
         cases=[(str(i),"problem",{}) for i in range(30)]
-        spec=dict(model="a",task="aime",n=30,protocol="fairforth-v1",ctx=98304,template_sha256="1"*64,
+        spec=dict(model="a",task="aime",n=30,protocol="fairforth-v2",ctx=98304,
+                  template_sha256=template.SERVER_SHA,probe_sha256=template.PROMPT_SHA,
                   dataset_sha256=tasks.FILES["aime.jsonl"][1],
                   selection_sha256=tasks.digest(json.dumps([(k,p) for k,p,_ in cases])),
                   settings=dict(temperature=1,top_p=.95,top_k=0,min_p=0,seed=42,max_tokens=81920,

@@ -74,12 +74,24 @@ python -m validation.kl score "$FF" reports/reference.bin --label ff710 --output
 
 The default is eight 4,096-token chunks of WikiText-2 test data. llama-perplexity scores 2,047 positions per chunk. Allow about 5.4 GB for the logits. The runner checks the vocabulary order, corpus, binary format and reference digest. Verify the reference model's provenance separately. Use a common binary for both scores and report placement differences.
 
-For task evaluations launch one local server at a time. Start with Fairforth. Repeat with `name=klx710`, `model="$KLX"` and `--cpu-moe` on the server if needed for standard GGUF experts. Use identical chat templates, reasoning settings and limits. The scorecard rejects mismatched templates. If needed pass the same verified Kimi template with `--chat-template-file` to both.
+### Use the same prompt on both models
+
+The first GGUF shards of [Fairforth](https://huggingface.co/maxkornstein/Fairforth-K3.1/tree/d76b8a7015b32d186adf1753cc6931cf36ab4db1) and [KLX-IQ2_XXS](https://huggingface.co/KarLexAI/Kimi-K3.1-Pro-GGUF/tree/0f362b9a0f7072f21571972189142a9ad219811b/KLX-IQ2_XXS) have the same 163,840 token IDs in the same order. Both declare 1,048,576 context positions. The chat templates differ in support for medium thinking effort. The candidate inherits Fairforth's template. Use it for both task runs with the default maximum thinking effort.
+
+Extract the verified template once from the first Fairforth shard. If using different machines, copy `.validation/kimi.jinja` to the same location in the other checkout. The suite checks the active template and a rendered test prompt before generation. Use fresh report directories for this protocol.
 
 ```bash
-name=ff710
-model="$FF"
-"$SERVER" -m "$model" --alias "$name" --host 127.0.0.1 --port 8080 --jinja --reasoning-format deepseek -c 98304 -np 1 -b 128 -ub 128 -ngl 99 --no-context-shift
+python -m validation.template "$FF"
+export GGML_CUDA_F32_EXACT=1
+common=(--host 127.0.0.1 --port 8080 --jinja --chat-template-file .validation/kimi.jinja
+        --reasoning-format deepseek -c 98304 -np 1 -b 128 -ub 128 -ngl 99 --no-context-shift)
+"$SERVER" -m "$FF" --alias ff710 "${common[@]}"
+```
+
+After the Fairforth task run, stop that server. In the same Bash session launch KarLex and run the client below again with `name=klx710`. Omit `--cpu-moe` if using GPU-resident standard experts. Record placement differences.
+
+```bash
+"$SERVER" -m "$KLX" --alias klx710 "${common[@]}" --cpu-moe
 ```
 
 In another terminal at the engine root, use the matching alias. The smoke run checks transport with short completions. Matched evaluation may take days. Repeat the command to resume after the last completed question.

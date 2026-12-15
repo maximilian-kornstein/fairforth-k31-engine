@@ -9,6 +9,7 @@ import sys
 
 from field_test import request, server_properties
 from .prepare import CACHE, FILES, verified
+from .template import check_server
 
 SIZES={"aime":30,"math":500,"ifeval":541}
 LIMITS={'aime':81920,'math':81920,'ifeval':32768}
@@ -121,9 +122,10 @@ def run(a):
         raise ValueError("allow at least 1024 additional context tokens for prompts")
     if server["model_alias"]!=a.model:
         raise ValueError("expected the server --alias to match --model")
+    probe=check_server(server["chat_template"],lambda path,body: request(a.port,path,body,timeout=30))
     settings=dict(temperature=1.0,top_p=0.95,top_k=0,min_p=0.0,seed=42,
                   max_tokens=a.max_tokens,cache_prompt=False,stream=False)
-    spec=dict(protocol="fairforth-v1",task=task,model=a.model,ctx=ctx,
+    spec=dict(protocol="fairforth-v2",probe_sha256=probe,task=task,model=a.model,ctx=ctx,
               dataset_sha256=FILES[task+".jsonl"][1],template_sha256=digest(server["chat_template"]),
               selection_sha256=digest(json.dumps([(k,p) for k,p,_ in cases])),n=count,settings=settings)
     report=dict(spec=spec,complete=False,results=[])

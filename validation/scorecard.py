@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 
 from .prepare import FILES, WIKI_SHA
+from .template import SERVER_SHA, PROMPT_SHA
 from .tasks import LIMITS, SIZES, selection, digest
 
 MINIMUM={"aime":30,"math":100,"ifeval":100}
@@ -40,8 +41,9 @@ def compare_tasks(task,a,b):
     x,y=[dict(r["spec"]) for r in (a,b)]
     require(x.pop("model")!=y.pop("model") and x==y,"different protocols or duplicate model")
     n=x["n"]
-    require(x["task"]==task and x["protocol"]=="fairforth-v1" and MINIMUM[task]<=n<=SIZES[task]
-            and x["ctx"]>=LIMITS[task]+1024 and len(x["template_sha256"])==64
+    require(x["task"]==task and x["protocol"]=="fairforth-v2" and MINIMUM[task]<=n<=SIZES[task]
+            and x["ctx"]>=LIMITS[task]+1024 and x["template_sha256"]==SERVER_SHA
+            and x["probe_sha256"]==PROMPT_SHA
             and x["settings"]==dict(temperature=1.0,top_p=.95,top_k=0,min_p=0.0,seed=42,
                                    max_tokens=LIMITS[task],cache_prompt=False,stream=False)
             and x["dataset_sha256"]==FILES[task+".jsonl"][1],"unexpected task protocol")
