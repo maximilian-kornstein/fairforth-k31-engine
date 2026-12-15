@@ -1,0 +1,46 @@
+{
+  "protocol": 2,
+  "model": "off",
+  "mode": "speed",
+  "os": "Linux",
+  "arch": "x86_64",
+  "rig": "1x NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition 97887 MiB, 1916 GiB container limit, 3992 GiB host, vast.ai, build",
+  "client_patch_sha256": "e3b025bd7f9d8f44c0573845b17cda735a815ff1662c862902b5d342b16e6a28",
+  "trials": [
+    {
+      "cache_n": 0,
+      "prompt_n": 512,
+      "prompt_ms": 42065.752,
+      "prompt_per_token_ms": 82.159671875,
+      "prompt_per_second": 12.171421540259164,
+      "predicted_n": 128,
+      "predicted_ms": 22042.797,
+      "predicted_per_token_ms": 173.5653307086614,
+      "predicted_per_second": 5.761519284508223
+    },
+    {
+      "cache_n": 0,
+      "prompt_n": 512,
+      "prompt_ms": 35300.518,
+      "prompt_per_token_ms": 68.94632421875,
+      "prompt_per_second": 14.504036456348885,
+      "predicted_n": 128,
+      "predicted_ms": 21728.152,
+      "predicted_per_token_ms": 171.08781102362204,
+      "predicted_per_second": 5.844951747392047
+    },
+    {
+      "cache_n": 0,
+      "prompt_n": 512,
+      "prompt_ms": 35437.243,
+      "prompt_per_token_ms": 69.213365234375,
+      "prompt_per_second": 14.448076561712206,
+      "predicted_n": 128,
+      "predicted_ms": 21753.747,
+      "predicted_per_token_ms": 171.2893464566929,
+      "predicted_per_second": 5.838074700418278
+    }
+  ],
+  "median_prompt_tps": 14.448076561712206,
+  "median_generation_tps": 5.838074700418278
+}

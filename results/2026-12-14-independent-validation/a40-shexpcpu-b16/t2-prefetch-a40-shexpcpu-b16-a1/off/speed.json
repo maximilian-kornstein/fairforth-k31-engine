@@ -1,0 +1,46 @@
+{
+  "protocol": 2,
+  "model": "off",
+  "mode": "speed",
+  "os": "Linux",
+  "arch": "x86_64",
+  "rig": "1x NVIDIA A40 46068 MiB, 1360 GiB container limit, 2003 GiB host, vast.ai, kit, override ffn_(gate|up|down)_shexp=CPU",
+  "client_patch_sha256": "e3b025bd7f9d8f44c0573845b17cda735a815ff1662c862902b5d342b16e6a28",
+  "trials": [
+    {
+      "cache_n": 0,
+      "prompt_n": 512,
+      "prompt_ms": 160032.942,
+      "prompt_per_token_ms": 312.56433984375,
+      "prompt_per_second": 3.199341295618998,
+      "predicted_n": 128,
+      "predicted_ms": 97428.346,
+      "predicted_per_token_ms": 767.1523307086615,
+      "predicted_per_second": 1.3035220776507896
+    },
+    {
+      "cache_n": 0,
+      "prompt_n": 512,
+      "prompt_ms": 183756.063,
+      "prompt_per_token_ms": 358.898560546875,
+      "prompt_per_second": 2.7863026212092934,
+      "predicted_n": 128,
+      "predicted_ms": 105830.555,
+      "predicted_per_token_ms": 833.3114566929133,
+      "predicted_per_second": 1.2000315031892255
+    },
+    {
+      "cache_n": 0,
+      "prompt_n": 512,
+      "prompt_ms": 170298.675,
+      "prompt_per_token_ms": 332.614599609375,
+      "prompt_per_second": 3.0064825812649456,
+      "predicted_n": 128,
+      "predicted_ms": 106108.495,
+      "predicted_per_token_ms": 835.4999606299212,
+      "predicted_per_second": 1.1968881473627535
+    }
+  ],
+  "median_prompt_tps": 3.0064825812649456,
+  "median_generation_tps": 1.2000315031892255
+}

@@ -1,0 +1,36 @@
+{
+  "protocol": 2,
+  "model": "fairforth-446",
+  "mode": "context",
+  "os": "Linux",
+  "arch": "x86_64",
+  "rig": "1x NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition 97887 MiB, 1916 GiB container limit, 3992 GiB host, vast.ai, build",
+  "client_patch_sha256": "e3b025bd7f9d8f44c0573845b17cda735a815ff1662c862902b5d342b16e6a28",
+  "context": 32768,
+  "probes": [
+    {
+      "depth": 0.1,
+      "prompt_tokens": 32704,
+      "generated": 63,
+      "exact_first_line": true,
+      "contained": true,
+      "prompt_tps": 15.774888939070802
+    },
+    {
+      "depth": 0.5,
+      "prompt_tokens": 32704,
+      "generated": 63,
+      "exact_first_line": true,
+      "contained": true,
+      "prompt_tps": 15.833431541051015
+    },
+    {
+      "depth": 0.9,
+      "prompt_tokens": 32704,
+      "generated": 63,
+      "exact_first_line": true,
+      "contained": true,
+      "prompt_tps": 15.962051814891588
+    }
+  ]
+}
